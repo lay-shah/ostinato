@@ -1054,6 +1054,20 @@ def test_the_measuring_guide_matches_the_example_room():
     assert setup.head == pytest.approx(math.pi / 2) and "head that way: 90" in guide
 
 
+def test_map_marks_where_the_route_is_blind(tmp_path):
+    from ostinato import room_map
+
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+
+    def colors(room):
+        path = tmp_path / "room.json"
+        path.write_text(json.dumps(room))
+        return {color for _, color in room_map.draw(Setup.load(path)).getcolors(1 << 20)}
+
+    assert room_map.RED not in colors(example)  # the check notes no blind stretch here
+    assert room_map.RED in colors({**example, "person": [0, 0], "views": [355, 195]})  # 2.3 m blind
+
+
 def test_suggested_views_suit_the_room(tmp_path):
     from ostinato.setup_file import check_setup, suggest_views
 
