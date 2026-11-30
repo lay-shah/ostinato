@@ -387,6 +387,12 @@ class Mission:
                 self._next(t, failed=False)
         return STOP
 
+    def hold(self, seconds):
+        """Do not count `seconds` against this leg's time limit: the rover was turning on
+        the spot to find a marker, which is not being stuck or lost on the way."""
+        if self.state is State.DRIVING and self._since is not None:
+            self._since += seconds
+
     def _leg_limit(self, pose):
         points = [(pose.x, pose.y), *self._path]
         return max(LEG, LEG_PER_METER * sum(math.dist(a, b) for a, b in itertools.pairwise(points)))

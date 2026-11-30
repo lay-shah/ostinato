@@ -37,6 +37,7 @@ height above the floor. With it, the camera checks that the person is where the 
 says, and the rover stops if not.
 """
 
+import itertools
 import json
 import math
 from dataclasses import dataclass, field, replace
@@ -127,7 +128,12 @@ class Setup:
         if raw["views"] == "auto":
             chosen = suggest_views(setup)
             if not chosen:
-                raise ValueError('setup file: with views "auto", no viewpoint sees a marker; add markers')
+                why = (
+                    "the viewpoints that see a marker cannot be reached past the furniture"
+                    if view_candidates(setup)
+                    else "no viewpoint sees a marker; add markers"
+                )
+                raise ValueError(f'setup file: with views "auto", {why}')
             setup = replace(setup, views=[math.radians(v) for v in chosen], auto_views=True)
         return setup
 
@@ -284,10 +290,10 @@ def check_setup(setup):
     return errors, warnings
 
 
-def suggest_views(setup, count=2):
-    """Good viewpoints for this room, as degrees from the chest in the order to visit
-    them: beside the chest rather than past the head or feet, clear of furniture, and
-    seeing as many markers as possible, up to three, spread round the person."""
+def view_candidates(setup):
+    """Viewpoints worth using, every 5 degrees round the person, as (score, degrees):
+    clear of furniture, beside the chest rather than past the head or feet, and seeing a
+    marker. The score is the markers seen, up to three, plus how square to the chest."""
     candidates = []
     for degrees in range(0, 360, 5):
         bearing = math.radians(degrees)
@@ -304,15 +310,61 @@ def suggest_views(setup, count=2):
         seen = len(visible_markers(setup, x, y, facing))
         if seen:
             candidates.append((min(seen, 3) + side, degrees))
-    chosen = []
-    for _, degrees in sorted(candidates, reverse=True):
-        if all(abs(wrap(math.radians(degrees - c))) >= math.radians(60) for c in chosen):
-            chosen.append(degrees)
-        if len(chosen) == count:
-            break
-    # Nearest to the start first, then on round.
+    return candidates
+
+
+def suggest_views(setup, count=2):
+    """Good viewpoints for this room, as degrees from the chest in the order to visit
+    them: the best-scoring candidates, at least 60 degrees apart, that the rover can
+    reach in turn from the start without passing furniture. Empty if there are none."""
+    candidates = view_candidates(setup)
     start = math.atan2(setup.start.y - setup.person[1], setup.start.x - setup.person[0])
-    return sorted(chosen, key=lambda c: abs(wrap(math.radians(c) - start)))
+
+    def in_order(views):  # nearest to the start first, then on round
+        return sorted(views, key=lambda c: abs(wrap(math.radians(c) - start)))
+
+    pan = math.radians(setup.camera.pan)
+
+    def blind_excess(views):
+        """None if the way from the start through each view passes furniture; otherwise
+        the meters of it, beyond BLIND on each leg, with no marker in view."""
+        where, excess = setup.start, 0.0
+        for degrees in in_order(views):
+            path, _ = plan(where, setup.body, math.radians(degrees), setup.obstacles)
+            route = [(where.x, where.y), *path]
+            if clearance(route, setup.obstacles) < CLEAR:
+                return None
+            seen = lambda x, y, facing: visible_markers(setup, x, y, facing)
+            excess += max(0.0, longest_blind(route[:-1], seen, pan, center=setup.person) - BLIND)
+            where = Pose(*path[-1], 0.0)
+        return excess
+
+    # The best views, at least 60 degrees apart, that can all be reached in turn, each
+    # meter of blind driving costing half a marker. Only the best few hundred sets by their
+    # own scores are tried, to keep this quick.
+    ranked = sorted(candidates, reverse=True)
+    for size in range(count, 0, -1):
+        sets = [
+            combo
+            for combo in itertools.combinations(ranked, size)
+            if all(
+                abs(wrap(math.radians(a - b))) >= math.radians(60)
+                for (_, a), (_, b) in itertools.combinations(combo, 2)
+            )
+        ]
+        sets.sort(key=lambda combo: -sum(sc for sc, _ in combo))
+        best = None
+        for combo in sets[:300]:
+            score = sum(sc for sc, _ in combo)
+            if best is not None and score <= best[0]:
+                break  # blindness only lowers a score
+            angles = [d for _, d in combo]
+            excess = blind_excess(angles)
+            if excess is not None and (best is None or score - 0.5 * excess > best[0]):
+                best = (score - 0.5 * excess, angles)
+        if best:
+            return in_order(best[1])
+    return []
 
 
 def view_pose(setup, view):
