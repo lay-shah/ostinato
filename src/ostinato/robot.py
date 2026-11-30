@@ -566,6 +566,16 @@ def main(argv=None):
                     else "no marker"
                 )
             )
+        from .setup_file import suggest_views
+
+        best = suggest_views(setup)
+        has = [round(math.degrees(v)) % 360 for v in setup.views]
+        if best:
+            print(
+                f"Views this room suits best: {', '.join(map(str, best))}; the file has {', '.join(map(str, has))}"
+            )
+        else:
+            print("No viewpoint here sees a marker: add markers beyond the person")
         for line in errors:
             print(f"Problem: {line}")
         for line in warnings:
