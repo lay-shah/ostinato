@@ -1,4 +1,5 @@
-"""Watch the simulated rover find a view and measure: `python -m ostinato.rover_demo`.
+"""Watch the simulated rover find a view and measure: `python -m ostinato.rover_demo`,
+or in your own room: `--setup room.json`.
 
 The map, the wheels, the motor board, the markers' sightings, and the person are
 drawn. The robot program, position tracking, drive limits, chest tracking, breathing
@@ -8,6 +9,7 @@ estimate, and decisions are the real code. Nothing here is a robot.
 import argparse
 import math
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -20,14 +22,15 @@ from .demo import Demo
 from .localize import Sighting
 from .motors import seal
 from .robot import Robot, Setup
-from .rover import FEET, HEAD, KEEP_OUT, RING, STOP, TRAVEL, Drive, Pose, SimulatedBase, State, wrap
+from .room_map import bounds
+from .rover import CHEST_HEIGHT, KEEP_OUT, RING, STOP, TRAVEL, Drive, Pose, SimulatedBase, State, wrap
+from .setup_file import visible_markers
 from .shake import Steadiness
 from .ui import AMBER, BG, BLUE, CARD, DIM, GREEN, INK, LINE, font
 
 W, H = 1080, 600
 CAMERA = (24, 100, 544, 490)
 MAP = (564, 100, 1056, 592)
-SCALE = 82.0  # map pixels per meter
 DT = 1 / 15
 BEARINGS = [0.5, 2.6, -2.7]  # beside the person, not at the head or feet
 MARKERS = {1: (0.0, 3.0), 2: (2.6, 0.0), 3: (0.0, -3.3), 4: (-2.6, 0.0)}  # clear of the way round
@@ -75,31 +78,69 @@ class Wheels:
 class RoverDemo:
     """One run. Call `step` once per frame."""
 
-    def __init__(self, seed=1):
+    def __init__(self, seed=1, setup=None):
+        """`setup`, from a setup file, drives that room instead of the drawn one."""
         rng = np.random.default_rng(seed)
         self.scene = Demo(lying=True)
         self.monitor = Monitor(ChestTracker(self.scene))
-        self.base = SimulatedBase(Pose(2.6, -0.6, 2.4), (0.0, 0.0), rng, slip=0.0)
+        if setup is None:
+            setup = Setup(
+                TRACK,
+                TICKS,
+                Pose(2.63, -0.57, 2.45),
+                (0.0, 0.0),
+                list(BEARINGS),
+                dict(MARKERS),
+                head=math.pi / 2,
+            )
+        self.setup = setup
+        # Where it really is: a few centimeters from where the person placed it.
+        s = setup.start
+        really = Pose(s.x - 0.03, s.y - 0.03, s.heading - 0.05)
+        self.base = SimulatedBase(really, setup.body, rng, obstacles=setup.obstacles, slip=0.0)
         self.wheels, self.rng = Wheels(self.base, rng), rng
-        # Where a person placed it, a few centimeters out.
-        setup = Setup(
-            TRACK, TICKS, Pose(2.63, -0.57, 2.45), (0.0, 0.0), list(BEARINGS), dict(MARKERS), head=math.pi / 2
-        )
         self.robot = Robot(setup, self.wheels, ask=True)
+        left, bottom, right, top = bounds(setup)
+        self.scale = min((MAP[2] - MAP[0] - 20) / (right - left), (MAP[3] - MAP[1] - 40) / (top - bottom))
+        self.middle = ((left + right) / 2, (bottom + top) / 2)
         self.asked_at = None  # the drawn person never raises a hand
         self.mission = self.robot.mission
         self.t, self.drive, self.trail, self.seen = 0.0, STOP, [], []
         self.frame = self.reading = None
         self.steady, self.stopped_at, self.shaking = None, None, False
 
+    def _pixel(self, x, y):
+        """Where a point at chest height appears in the picture, or None if out of it."""
+        cam, p = self.setup.camera, self.base.pose
+        look = p.heading + math.radians(cam.pan)
+        dx, dy = x - p.x, y - p.y
+        ahead = dx * math.cos(look) + dy * math.sin(look)
+        right = dx * math.sin(look) - dy * math.cos(look)
+        if ahead <= 0.3:
+            return None
+        tilt, below = math.radians(cam.pitch), self.setup.lens_height - CHEST_HEIGHT
+        point = np.array(
+            [
+                [
+                    right,
+                    below * math.cos(tilt) - ahead * math.sin(tilt),
+                    below * math.sin(tilt) + ahead * math.cos(tilt),
+                ]
+            ]
+        )
+        pixel, _ = cv2.projectPoints(point, np.zeros(3), np.zeros(3), cam.matrix, cam.coefficients)
+        u, v = pixel.ravel()
+        return (float(u), float(v)) if 0 <= u < cam.width and 0 <= v < cam.height else None
+
     def sightings(self):
         """Markers in front of the camera, measured a little wrongly."""
         p, found = self.base.pose, []
-        for number, (x, y) in MARKERS.items():
+        facing = p.heading + math.radians(self.setup.camera.pan)
+        for number in visible_markers(self.setup, p.x, p.y, facing):
+            x, y = self.setup.markers[number]
             bearing = wrap(math.atan2(y - p.y, x - p.x) - p.heading)
-            if abs(wrap(bearing - math.pi / 2)) < 0.6:
-                distance = math.dist((x, y), (p.x, p.y)) * (1 + self.rng.normal(0, 0.02))
-                found.append(Sighting(number, distance, bearing + self.rng.normal(0, 0.01)))
+            distance = math.dist((x, y), (p.x, p.y)) * (1 + self.rng.normal(0, 0.02))
+            found.append(Sighting(number, distance, bearing + self.rng.normal(0, 0.01)))
         return found
 
     def step(self):
@@ -129,8 +170,23 @@ class RoverDemo:
         if self.mission.state is not State.SETTLING:
             self.steady = None
         self.seen = self.sightings() if round(self.t / DT) % 5 == 0 else []
+        chest = axis = None
+        if measuring and self.setup.lens_height is not None:
+            # Where the drawn person's chest, shoulders, and hips fall in the picture, for
+            # the checks that they are where, and lie the way, the setup file says.
+            head = self.setup.head if self.setup.head is not None else 0.0
+            cx, cy = self.setup.person
+            chest = self._pixel(cx, cy)
+            ends = [self._pixel(cx + k * math.cos(head), cy + k * math.sin(head)) for k in (0.2, -0.3)]
+            axis = None if None in ends or self.setup.head is None else tuple(ends)
         self.drive = self.robot.step(
-            self.t, sightings=self.seen, reading=self.reading, asking=self.asking, shaking=self.shaking
+            self.t,
+            sightings=self.seen,
+            reading=self.reading,
+            asking=self.asking,
+            shaking=self.shaking,
+            chest=chest,
+            axis=axis,
         )
         if self.mission.state is not State.MEASURING and measuring:
             self.monitor.reset()  # readings from one view never carry over
@@ -150,7 +206,7 @@ class RoverDemo:
 
     def status(self):
         """Return (headline, detail, color)."""
-        view = f"View {self.mission.view + 1} of {len(BEARINGS)}"
+        view = f"View {self.mission.view + 1} of {len(self.setup.views)}"
         if self.done:
             return (
                 f"{self.mission.outcome.capitalize()} (simulated)",
@@ -231,7 +287,10 @@ class RoverDemo:
         return screen
 
     def _at(self, x, y):
-        return (MAP[0] + MAP[2]) / 2 + x * SCALE, (MAP[1] + MAP[3]) / 2 - y * SCALE
+        mx, my = self.middle
+        return (MAP[0] + MAP[2]) / 2 + (x - mx) * self.scale, (MAP[1] + MAP[3]) / 2 - 15 - (
+            y - my
+        ) * self.scale
 
     def _around(self, d, clearance, **style):
         """The line `clearance` from the person's body: round a point, longer round a body."""
@@ -243,11 +302,15 @@ class RoverDemo:
         d.rounded_rectangle(MAP, 12, fill=CARD, outline=LINE)
         self._around(d, KEEP_OUT, fill=AMBER, width=2)
         self._around(d, TRAVEL, fill=LINE, width=1)  # the way round; views come in to RING
-        # Drawn to the size the rover allows for: HEAD above the chest, FEET below.
-        x, y = self._at(0, 0)
-        top, bottom, r = y - HEAD * SCALE, y + FEET * SCALE, 0.12 * SCALE
-        d.rounded_rectangle((x - 0.2 * SCALE, top + 1.6 * r, x + 0.2 * SCALE, bottom), 8, fill=(84, 138, 190))
-        d.ellipse((x - r, top, x + r, top + 2 * r), fill=(186, 140, 104))
+        for ox, oy, radius in self.setup.obstacles:
+            (x0, y0), (x1, y1) = self._at(ox - radius, oy + radius), self._at(ox + radius, oy - radius)
+            d.ellipse((x0, y0, x1, y1), fill=(120, 132, 144))
+        # Drawn to the size the rover allows for: HEAD from the chest one way, FEET the other.
+        head, feet = self.setup.body.ends
+        d.line([self._at(*head), self._at(*feet)], fill=(84, 138, 190), width=max(4, round(0.4 * self.scale)))
+        hx, hy = self._at(*head)
+        r = 0.12 * self.scale
+        d.ellipse((hx - r, hy - r, hx + r, hy + r), fill=(186, 140, 104))
         d.text(
             ((MAP[0] + MAP[2]) / 2, MAP[3] - 10),
             "From above. Orange: 1 m keep-out, and where it thinks it is",
@@ -255,13 +318,13 @@ class RoverDemo:
             fill=DIM,
             anchor="md",
         )
-        for i, bearing in enumerate(BEARINGS):
+        for i, bearing in enumerate(self.setup.views):
             vx, vy = self._at(*self.robot.setup.body.around(bearing, RING))
             fill = BLUE if i == self.mission.view else DIM
             d.ellipse((vx - 11, vy - 11, vx + 11, vy + 11), outline=fill, width=2)
             d.text((vx, vy), str(i + 1), font=font(13), fill=fill, anchor="mm")
         seen = {s.marker for s in self.seen}
-        for number, (mx, my) in MARKERS.items():
+        for number, (mx, my) in self.setup.markers.items():
             x, y = self._at(mx, my)
             d.rectangle((x - 9, y - 9, x + 9, y + 9), fill=BLUE if number in seen else INK)
             d.text((x, y), str(number), font=font(12), fill=CARD, anchor="mm")
@@ -269,7 +332,7 @@ class RoverDemo:
             d.line([self._at(*p) for p in self.trail], fill=DIM, width=2)
         e, spread = self.robot.localizer.pose, 2 * self.robot.localizer.uncertainty[0]
         ex, ey = self._at(e.x, e.y)
-        r = max(4.0, spread * SCALE)
+        r = max(4.0, spread * self.scale)
         d.ellipse((ex - r, ey - r, ex + r, ey + r), outline=AMBER, width=2)
         p = self.base.pose
         c, s = math.cos(p.heading), math.sin(p.heading)
@@ -282,11 +345,19 @@ class RoverDemo:
 
 
 def main(argv=None):
-    argparse.ArgumentParser(description=__doc__).parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--setup", type=Path, help="drive this room's setup file instead of the drawn room")
+    args = parser.parse_args(argv)
+    setup = None
+    if args.setup:
+        try:
+            setup = Setup.load(args.setup)
+        except ValueError as error:
+            parser.exit(1, f"{error}\n")
     title = "Ostinato rover simulation"
     cv2.namedWindow(title, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     cv2.resizeWindow(title, W, H)
-    demo, due = RoverDemo(), time.monotonic()
+    demo, due = RoverDemo(setup=setup), time.monotonic()
     try:
         while True:
             if not demo.done:
@@ -297,7 +368,7 @@ def main(argv=None):
             if key == ord("q") or cv2.getWindowProperty(title, cv2.WND_PROP_VISIBLE) < 1:
                 break
             if key == ord("r"):
-                demo = RoverDemo()
+                demo = RoverDemo(setup=setup)
             if time.monotonic() < due:
                 time.sleep(max(0.0, due - time.monotonic()))
     except KeyboardInterrupt:

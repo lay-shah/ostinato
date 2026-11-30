@@ -31,4 +31,6 @@ Markers face the views that use them: turned more than 45 degrees away, a marker
 1. `python -m ostinato.robot --setup room.json --check --map room.png` lists which markers each place reads, any problems, and draws the room. Hold the map beside the room: the person, the markers, and the furniture should be where they are, the head at the right end, and the rover's start on the right side.
 2. `python -m ostinato.robot --setup room.json --rehearse all`, or double-click `launch/Rover Rehearsal.command`, then stand a webcam at the start and each view in turn. It says where the markers put the camera. A few centimeters is fine; more than 0.15 m means a measurement, or where the camera stands, is off.
 
+3. `python -m ostinato.rover_demo --setup room.json` drives a simulated rover round that room, to watch the way it takes.
+
 The rover refuses to drive on a file the check finds problems in.
