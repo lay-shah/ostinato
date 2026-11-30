@@ -653,8 +653,11 @@ def test_setup_check_knows_the_furniture(tmp_path):
     # A camera looking straight ahead faces the walls whichever way it goes round.
     _, warnings = check([[1.3, -0.6, 0.15]], **below, camera={**example["camera"], "pan": 0})
     assert any("with no marker in view" in w for w in warnings)
-    # Boxes on both ways round.
-    errors, _ = check([[1.3, -0.6, 0.15], [-1.3, -0.3, 0.15]], **below)
+    # Boxes on both ways round: it goes round wider, outside them.
+    errors, warnings = check([[1.3, -0.6, 0.15], [-1.3, -0.3, 0.15]], **below)
+    assert errors == [] and any("to pass the furniture, it goes" in w for w in warnings)
+    # Sofas too wide to pass at any distance, either way.
+    errors, _ = check([[1.6, -0.6, 0.6], [-1.6, -0.3, 0.6]], **below)
     assert any("way to view 1 passes an obstacle whichever way" in e for e in errors)
     for bad in ([[0, 0]], [[0, 0, 0]], [[0, 0, 1e400]]):
         with pytest.raises(ValueError, match="setup file"):
