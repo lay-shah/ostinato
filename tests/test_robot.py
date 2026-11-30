@@ -1114,3 +1114,39 @@ def test_views_auto_uses_the_suggested_views(tmp_path, capsys):
     path.write_text(json.dumps({**example, "views": "somewhere"}))
     with pytest.raises(ValueError, match="setup file"):
         Setup.load(path)
+
+
+def test_suggested_views_can_be_reached_past_the_furniture(board_program, tmp_path):
+    """A room found by trying random ones: the two best-scoring viewpoints could only be
+    reached through furniture. The views suggested now can all be reached, and are."""
+    from ostinato.setup_file import check_setup, suggest_views, view_candidates
+
+    room = {
+        "track": 0.27,
+        "ticks_per_meter": 2000,
+        "start": [-0.32, -2.58, 82.9],
+        "person": [0, 0, 297.5],
+        "views": "auto",
+        "markers": {
+            "1": [-2.23, -2.7, 50.5],
+            "2": [3.3, 1.17, 199.5],
+            "3": [-2.72, -2.21, 39.1],
+            "4": [1.64, 3.09, 242.0],
+        },
+        "obstacles": [[0.52, -2.61, 0.3], [-0.25, 2.09, 0.33]],
+        "camera": {"fov": 70, "pitch": 20, "height": 0.8},
+        "battery_low": 10.5,
+    }
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(room))
+    setup = Setup.load(path)
+    top_two = [d for _, d in sorted(view_candidates(setup), reverse=True)[:2]]
+    assert sorted(round(math.degrees(v)) % 360 for v in setup.views) != sorted(top_two)
+    assert check_setup(setup)[0] == []
+    robot, nearest, _ = drive(
+        board_program, setup, 14, until=State.DONE, seconds=400, breathing=False, lies=297.5
+    )
+    assert [v for _, s, v in robot.mission.log if s == "measuring"] == [0, 1] and nearest > KEEP_OUT
+    assert robot.furniture > 0.15
+    # Every suggestion's way round is clear, by construction.
+    assert suggest_views(setup) == [round(math.degrees(v)) % 360 for v in setup.views]
