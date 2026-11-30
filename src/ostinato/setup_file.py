@@ -197,6 +197,8 @@ def check_setup(setup):
     gap = body.distance(setup.start.x, setup.start.y)
     if gap < RING:
         errors.append(f"the start is {gap:.2f} m from the person; it must be at least {RING} m away")
+    if clearance([(setup.start.x, setup.start.y)] * 2, setup.obstacles) < CLEAR:
+        errors.append(f"the start is inside or within {CLEAR} m of furniture; put the rover in the open")
 
     def visible(x, y, facing):
         return visible_markers(setup, x, y, facing)

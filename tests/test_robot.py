@@ -637,6 +637,9 @@ def test_setup_check_knows_the_furniture(tmp_path):
     # A sofa between view 1 and both its markers hides them.
     errors, _ = check([[-1.6, -0.33, 0.7]])
     assert any("view 1 sees no marker" in e for e in errors)
+    # A box where the rover is put down.
+    errors, _ = check([[2.4, 0.4, 0.2]])
+    assert any("start is inside or within 0.35 m of furniture" in e for e in errors)
     # A table where view 2 should be.
     errors, _ = check([[-1.3, 0.8, 0.3]])
     assert any("view 2 is too near an obstacle" in e for e in errors)
