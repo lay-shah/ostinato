@@ -62,7 +62,13 @@ class Robot:
         self.board = Board(port, setup.track)
         self.guard = guard or Guard()
         self.localizer = Localizer(setup.start, setup.markers, setup.track)
-        self.mission = Mission(setup.body, list(setup.views), ask_first=ask, obstacles=setup.obstacles)
+        self.mission = Mission(
+            setup.body,
+            list(setup.views),
+            ask_first=ask,
+            obstacles=setup.obstacles,
+            pan=math.radians(setup.camera.pan),
+        )
         self.drive, self.moving, self.shaking = STOP, False, False
         self._frames = deque(maxlen=31)  # times of the last pictures
         self._last = None

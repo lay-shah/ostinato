@@ -89,7 +89,7 @@ class Hardware:
         found = []
         for number, (x, y) in self.setup.markers.items():
             bearing = wrap(math.atan2(y - self.pose.y, x - self.pose.x) - self.pose.heading)
-            if abs(wrap(bearing - math.pi / 2)) < 0.6:
+            if abs(wrap(bearing - math.radians(self.setup.camera.pan))) < 0.6:
                 distance = math.dist((x, y), (self.pose.x, self.pose.y)) * (1 + self.rng.normal(0, 0.02))
                 found.append(Sighting(number, distance, bearing + self.rng.normal(0, 0.01)))
         return found
@@ -647,8 +647,8 @@ def test_setup_check_knows_the_furniture(tmp_path):
     assert errors == [] and any("short way to view 1 passes an obstacle" in w for w in warnings)
     # Going round clockwise it goes backwards, so the camera still faces the markers.
     assert not any("no marker in view" in w for w in warnings)
-    # Facing away from every marker, a route is blind.
-    _, warnings = check([[1.3, -0.6, 0.15]], **below, camera={**example["camera"], "pan": -90})
+    # A camera looking straight ahead faces the walls whichever way it goes round.
+    _, warnings = check([[1.3, -0.6, 0.15]], **below, camera={**example["camera"], "pan": 0})
     assert any("with no marker in view" in w for w in warnings)
     # Boxes on both ways round.
     errors, _ = check([[1.3, -0.6, 0.15], [-1.3, -0.3, 0.15]], **below)
@@ -1150,3 +1150,27 @@ def test_suggested_views_can_be_reached_past_the_furniture(board_program, tmp_pa
     assert robot.furniture > 0.15
     # Every suggestion's way round is clear, by construction.
     assert suggest_views(setup) == [round(math.degrees(v)) % 360 for v in setup.views]
+
+
+def test_a_camera_on_the_right_works_too(board_program, tmp_path):
+    """The setup file may put the camera on the right ("pan": -90). The rover must then
+    turn the other way to face the person, and go round backwards the other way."""
+    from ostinato.rover import backwards
+
+    left, right = math.pi / 2, -math.pi / 2
+    here, ccw, cw = (1.5, 0.0), (1.5, 0.5), (1.5, -0.5)  # going round (0, 0)
+    assert not backwards((0, 0), here, ccw, left) and backwards((0, 0), here, cw, left)
+    assert backwards((0, 0), here, ccw, right) and not backwards((0, 0), here, cw, right)
+    assert not backwards((0, 0), here, ccw, 0.0) and not backwards((0, 0), here, cw, 0.0)
+    assert not backwards((0, 0), (2.0, 0.0), (1.4, 0.05), right)  # straight in
+
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps({**example, "camera": {**example["camera"], "pan": -90}}))
+    setup = Setup.load(path)
+    assert check_setup(setup)[0] == []
+    robot, nearest, _ = drive(
+        board_program, setup, 1, until=State.DONE, seconds=300, breathing=False, lies=90
+    )
+    measured = [view for _, state, view in robot.mission.log if state == "measuring"]
+    assert measured == [0, 1] and robot.person_problem is None and nearest > KEEP_OUT
