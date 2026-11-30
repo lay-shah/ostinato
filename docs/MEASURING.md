@@ -20,7 +20,7 @@ Getting +y on the wrong side mirrors the whole room: the check may still pass, b
 | `"person": [0, 0, head]` | The chest, and the direction from the chest to the head | Lying along +y with the head that way: 90. To the nearest 15 degrees is plenty |
 | `"markers": {"1": [x, y, facing]}` | Where each printed marker is, and the way its printed side faces | Measure along x, then along y. A marker on the wall at −x facing back into the room faces 0 |
 | `"start": [x, y, heading]` | Where the rover is put down, and the way its front faces | Facing the person from the +x side: 180 |
-| `"views": [30, 150]` | Directions from the chest to measure from, in order | Beside the chest, not past the head or feet: about 60 to 120 degrees from the head direction, either side. `--check` suggests views that suit the room's markers and furniture |
+| `"views": [30, 150]` | Directions from the chest to measure from, in order | Beside the chest, not past the head or feet: about 60 to 120 degrees from the head direction, either side. `--check` suggests views that suit the room's markers and furniture, and `"views": "auto"` uses them |
 | `"obstacles": [[x, y, r]]` | Furniture, as circles big enough to cover it | Middle and radius. Things not listed are found by the rover's distance sensors |
 | `"camera": {"height": 0.8}` | The lens's height above the floor | Needed for the rover to check the person is where the file says |
 
@@ -30,5 +30,7 @@ Markers face the views that use them: turned more than 45 degrees away, a marker
 
 1. `python -m ostinato.robot --setup room.json --check --map room.png` lists which markers each place reads, any problems, and draws the room. Hold the map beside the room: the person, the markers, and the furniture should be where they are, the head at the right end, and the rover's start on the right side.
 2. `python -m ostinato.robot --setup room.json --rehearse all`, or double-click `launch/Rover Rehearsal.command`, then stand a webcam at the start and each view in turn. It says where the markers put the camera. A few centimeters is fine; more than 0.15 m means a measurement, or where the camera stands, is off.
+
+3. `python -m ostinato.rover_demo --setup room.json` drives a simulated rover round that room, to watch the way it takes.
 
 The rover refuses to drive on a file the check finds problems in.

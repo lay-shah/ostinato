@@ -81,7 +81,7 @@ Each layer stops the wheels on its own, so one failing does not move the rover.
 | `python -m ostinato.robot --setup room.json --port … --key key.txt` | Runs the rover. It refuses a setup file the check finds problems in, and starts stopped. Before leaving each view it asks the person aloud to raise a hand, unless `--no-prompt` |
 | `python -m ostinato.remote --robot <address> --key key.txt` | The operator's window: G lets it move, Space stops it |
 | `… --log data/run.jsonl`, then `--replay data/run.jsonl` | Saves and summarizes a run, without pictures; add `--map run.png` to draw the way it went on the room |
-| `python -m ostinato.rover_demo` | The whole thing on a drawn person and room; also `launch/Rover Simulation.command` |
+| `python -m ostinato.rover_demo`, or `--setup room.json` for your own room | The whole thing on a drawn person and room, or in the room a setup file describes, furniture included; also `launch/Rover Simulation.command` |
 
 The setup file holds a person's measurements: where the rover starts, where the person is and which way they lie, the markers and which way they face, known furniture, the viewpoints, the camera, and the battery's low voltage. Start from [room.example.json](room.example.json), which passes the check, and replace every number with one measured in the room, as [MEASURING.md](MEASURING.md) explains. The format is explained at the top of `src/ostinato/setup_file.py`. Run logs hold the breathing result, so keep them in `data/`, which is never committed. Without `--key`, the rover takes G and Space from its own window, which is only for testing on a stand.
 

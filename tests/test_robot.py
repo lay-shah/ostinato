@@ -1095,3 +1095,22 @@ def test_suggested_views_suit_the_room(tmp_path):
     # No markers anywhere useful: nothing to suggest.
     path.write_text(json.dumps({**example, "markers": {"1": [40, 40]}}))
     assert suggest_views(Setup.load(path)) == []
+
+
+def test_views_auto_uses_the_suggested_views(tmp_path, capsys):
+    from ostinato.setup_file import check_setup, suggest_views
+
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps({**example, "views": "auto"}))
+    setup = Setup.load(path)
+    assert setup.auto_views and [round(math.degrees(v)) % 360 for v in setup.views] == suggest_views(setup)
+    assert check_setup(setup)[0] == []
+    main(["--setup", str(path), "--check"])
+    assert 'Views chosen for this room ("auto"): 0, 180' in capsys.readouterr().out
+    path.write_text(json.dumps({**example, "views": "auto", "markers": {"1": [40, 40]}}))
+    with pytest.raises(ValueError, match="no viewpoint sees a marker"):
+        Setup.load(path)
+    path.write_text(json.dumps({**example, "views": "somewhere"}))
+    with pytest.raises(ValueError, match="setup file"):
+        Setup.load(path)

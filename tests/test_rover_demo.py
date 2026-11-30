@@ -107,3 +107,35 @@ def test_says_when_it_goes_backwards():
     assert headline == "View 1 of 3: backwards at 0.2 m/s" and "camera on the person" in detail
     demo.drive = Drive(0.3, 0.0)
     assert demo.status()[0] == "View 1 of 3: driving at 0.3 m/s"
+
+
+def test_drives_a_room_from_a_setup_file(tmp_path):
+    import json
+    from pathlib import Path
+
+    from ostinato.rover import clearance
+    from ostinato.setup_file import Setup
+
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps({**example, "start": [1.5, -2.2, 90], "obstacles": [[1.3, -0.6, 0.15]]}))
+    setup = Setup.load(path)
+    demo = RoverDemo(setup=setup)
+    while not demo.done and demo.t < 250:
+        demo.step()
+        p = demo.base.pose
+        assert (
+            setup.body.distance(p.x, p.y) >= KEEP_OUT and clearance([(p.x, p.y)] * 2, setup.obstacles) > 0.2
+        )
+        if round(demo.t / rover_demo.DT) % 300 == 0:
+            assert demo.render().shape == (rover_demo.H, rover_demo.W, 3)
+    measured = [view for _, state, view in demo.mission.log if state == "measuring"]
+    assert measured == [0, 1] and demo.robot.person_problem is None
+    assert demo.status()[0].endswith("(simulated)")
+
+
+def test_command_takes_a_setup_file(tmp_path):
+    bad = tmp_path / "room.json"
+    bad.write_text("{}")
+    with pytest.raises(SystemExit):
+        rover_demo.main(["--setup", str(bad)])

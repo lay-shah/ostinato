@@ -429,7 +429,9 @@ def main(argv=None):
 
         best = suggest_views(setup)
         has = [round(math.degrees(v)) % 360 for v in setup.views]
-        if best:
+        if setup.auto_views:
+            print(f'Views chosen for this room ("auto"): {", ".join(map(str, has))}')
+        elif best:
             print(
                 f"Views this room suits best: {', '.join(map(str, best))}; the file has {', '.join(map(str, has))}"
             )

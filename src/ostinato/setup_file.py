@@ -30,7 +30,8 @@ round when the short way passes one. Things not listed are found by its distance
 asks for a person. About 3.5 V a cell for a lithium battery, so 10.5 for three cells.
 
 "start" is where the rover is placed and which way it faces. "views" are directions
-around the person, from the chest, to measure from in order. Beside the chest is best. Check a file with
+around the person, from the chest, to measure from in order, or "auto" to use the ones
+the check suggests for the room. Beside the chest is best. Check a file with
 `python -m ostinato.robot --setup room.json --check` before driving. "height" is the lens's
 height above the floor. With it, the camera checks that the person is where the file
 says, and the rover stops if not.
@@ -38,7 +39,7 @@ says, and the rover stops if not.
 
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 
@@ -61,6 +62,7 @@ class Setup:
     battery_low: float | None = None  # V; below this the rover holds its wheels
     head: float | None = None  # radians from the chest to the head, for someone lying down
     obstacles: list = field(default_factory=list)  # known furniture, as (x, y, radius) in meters
+    auto_views: bool = False  # the file said "views": "auto", so these were suggested
 
     @property
     def body(self):
@@ -83,12 +85,14 @@ class Setup:
                 camera = Calibration.load(Path(path).parent / lens).camera(**camera)
             else:
                 camera = Camera(**camera)
+            if isinstance(raw["views"], str) and raw["views"] != "auto":
+                raise ValueError('setup file: views is a list of degrees, or "auto"')
             setup = cls(
                 float(raw["track"]),
                 float(raw["ticks_per_meter"]),
                 Pose(x, y, math.radians(heading)),
                 tuple(float(v) for v in raw["person"][:2]),
-                [math.radians(float(v)) for v in raw["views"]],
+                [0.0] if raw["views"] == "auto" else [math.radians(float(v)) for v in raw["views"]],
                 {int(k): tuple(float(v) for v in p[:2]) for k, p in raw["markers"].items()},
                 camera,
                 lens_height,
@@ -120,6 +124,11 @@ class Setup:
             raise ValueError("setup file: camera height must be 0.2 to 2 m")
         if not 0 < setup.camera.fov < 170 or abs(setup.camera.pitch) > 60:
             raise ValueError("setup file: check the camera")
+        if raw["views"] == "auto":
+            chosen = suggest_views(setup)
+            if not chosen:
+                raise ValueError('setup file: with views "auto", no viewpoint sees a marker; add markers')
+            setup = replace(setup, views=[math.radians(v) for v in chosen], auto_views=True)
         return setup
 
 
