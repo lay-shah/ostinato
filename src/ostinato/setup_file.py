@@ -264,6 +264,37 @@ def check_setup(setup):
     return errors, warnings
 
 
+def suggest_views(setup, count=2):
+    """Good viewpoints for this room, as degrees from the chest in the order to visit
+    them: beside the chest rather than past the head or feet, clear of furniture, and
+    seeing as many markers as possible, up to three, spread round the person."""
+    candidates = []
+    for degrees in range(0, 360, 5):
+        bearing = math.radians(degrees)
+        x, y = setup.body.around(bearing, RING)
+        if clearance([(x, y), (x, y)], setup.obstacles) < CLEAR:
+            continue
+        side = 1.0
+        if setup.head is not None:
+            along = abs(wrap(bearing - setup.head))
+            side = math.sin(min(along, math.pi - along))  # 1 beside the chest, 0 end on
+            if side < math.sin(math.radians(45)):
+                continue
+        facing = math.atan2(setup.person[1] - y, setup.person[0] - x)
+        seen = len(visible_markers(setup, x, y, facing))
+        if seen:
+            candidates.append((min(seen, 3) + side, degrees))
+    chosen = []
+    for _, degrees in sorted(candidates, reverse=True):
+        if all(abs(wrap(math.radians(degrees - c))) >= math.radians(60) for c in chosen):
+            chosen.append(degrees)
+        if len(chosen) == count:
+            break
+    # Nearest to the start first, then on round.
+    start = math.atan2(setup.start.y - setup.person[1], setup.start.x - setup.person[0])
+    return sorted(chosen, key=lambda c: abs(wrap(math.radians(c) - start)))
+
+
 def view_pose(setup, view):
     """Where the rover stands, and faces, at a viewpoint (1, 2, ...), or at the start (0)."""
     if view == 0:

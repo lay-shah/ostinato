@@ -542,6 +542,7 @@ def test_the_example_room_is_complete_and_passes(capsys):
     out = capsys.readouterr().out
     assert "No problems found." in out
     assert "start reads marker 3\nview 1 reads markers 1, 2\nview 2 reads markers 3, 4" in out
+    assert "Views this room suits best: 0, 180; the file has 30, 150" in out
 
 
 def test_setup_knows_how_the_person_lies(tmp_path):
@@ -1065,3 +1066,21 @@ def test_map_marks_where_the_route_is_blind(tmp_path):
 
     assert room_map.RED not in colors(example)  # the check notes no blind stretch here
     assert room_map.RED in colors({**example, "person": [0, 0], "views": [355, 195]})  # 2.3 m blind
+
+
+def test_suggested_views_suit_the_room(tmp_path):
+    from ostinato.setup_file import check_setup, suggest_views
+
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+    for change in ({}, {"obstacles": [[-1.3, 0.2, 0.3]]}, {"person": [0, 0, 0]}, {"person": [0, 0]}):
+        room = {**example, **change}
+        path = tmp_path / "room.json"
+        path.write_text(json.dumps(room))
+        views = suggest_views(Setup.load(path))
+        assert len(views) == 2 and abs(wrap(math.radians(views[0] - views[1]))) >= math.radians(60)
+        path.write_text(json.dumps({**room, "views": views}))
+        errors, warnings = check_setup(Setup.load(path))
+        assert errors == [] and not any("beyond the head" in w or "beyond the feet" in w for w in warnings)
+    # No markers anywhere useful: nothing to suggest.
+    path.write_text(json.dumps({**example, "markers": {"1": [40, 40]}}))
+    assert suggest_views(Setup.load(path)) == []
