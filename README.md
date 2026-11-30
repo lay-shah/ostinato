@@ -45,7 +45,7 @@ On a Mac, you can instead double-click `Ostinato.command` or `Ostinato Demo.comm
 
 ### Measure someone lying down
 
-Put the camera at their side, level, about 0.8 m high and 1 m away, with the head, shoulders, and hips in view. A hand raised toward the ceiling counts as a response. Straight overhead does not work. Run `python -m ostinato.placement` for other positions, and `python -m ostinato.trial` to record counted breaths. This has been tested on synthetic video only. The [robot build plan](docs/ROBOT.md) uses these positions.
+Put the camera at their side, level, about 0.8 m high and 1 to 1.25 m away, with the head, shoulders, and hips in view. A hand raised toward the ceiling counts as a response. Straight overhead does not work. Run `python -m ostinato.placement` for other positions, and `python -m ostinato.trial` to record counted breaths. This has been tested on synthetic video only. The [rover](docs/ROBOT.md) measures from 1.25 m beside the chest.
 
 ### Try it without a camera
 
