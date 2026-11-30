@@ -360,7 +360,11 @@ def main(argv=None):
     parser.add_argument("--setup", type=Path, required=True)
     parser.add_argument("--port", help="the motor board's serial port")
     parser.add_argument("--check", action="store_true", help="only check the setup file")
-    parser.add_argument("--map", type=Path, help="with --check: also draw the room from above, to a new PNG")
+    parser.add_argument(
+        "--map",
+        type=Path,
+        help="with --check: also draw the room from above, to a new PNG; with --replay, the run on it",
+    )
     parser.add_argument(
         "--log", type=Path, help="save positions and decisions, twice a second, without pictures"
     )
@@ -377,14 +381,23 @@ def main(argv=None):
     args = parser.parse_args(argv)
     from .remote import Listener, load_key
 
+    if args.map and not (args.check or args.replay):
+        parser.error("--map goes with --check or --replay")
     if args.replay:
         try:
-            print(summarize(args.replay, Setup.load(args.setup), json.loads(args.setup.read_text())))
+            setup = Setup.load(args.setup)
+            print(summarize(args.replay, setup, json.loads(args.setup.read_text())))
+            if args.map:
+                from .room_map import draw
+
+                rows = [json.loads(line) for line in args.replay.read_text().splitlines()]
+                rows = [r for r in rows if "x" in r]  # not the setup line at the top
+                with args.map.open("xb") as picture:
+                    draw(setup, run=rows).save(picture, "PNG")
+                print(f"Map of the run saved to {args.map}")
         except (OSError, ValueError) as error:
             parser.exit(1, f"{error}\n")
         return
-    if args.map and not args.check:
-        parser.error("--map goes with --check")
     if args.check:
         try:
             setup = Setup.load(args.setup)
