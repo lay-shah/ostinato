@@ -4,16 +4,19 @@
 swapped x and y is hard to see in a list of numbers and easy to see here.
 """
 
+import itertools
 import math
+import textwrap
 
 from PIL import Image, ImageDraw
 
-from .rover import KEEP_OUT, RING, TRAVEL, plan
+from .rover import KEEP_OUT, RING, TRAVEL, clockwise, plan
 from .ui import AMBER, BG, BLUE, CARD, DIM, GREEN, INK, LINE, font
 
 SIZE = 900  # px, the map's width
 MARGIN = 0.8  # m of room shown beyond everything in the file
 GREY = (120, 132, 144)
+RED = (235, 96, 96)
 
 
 def bounds(setup):
@@ -37,7 +40,13 @@ def draw(setup, problems=(), notes=()):
     left, bottom, right, top = bounds(setup)
     scale = SIZE / max(right - left, top - bottom)
     width, height = round((right - left) * scale), round((top - bottom) * scale)
-    lines = [(f"Problem: {p}", AMBER) for p in problems] + [(f"Note: {n}", DIM) for n in notes]
+    # Wrapped to fit across the map, about 8.5 px a character at this size.
+    chars = max(40, int(width / 8.5))
+    lines = [
+        (part, color)
+        for text, color in [(f"Problem: {p}", AMBER) for p in problems] + [(f"Note: {n}", DIM) for n in notes]
+        for part in textwrap.wrap(text, chars, subsequent_indent="  ")
+    ]
     image = Image.new("RGB", (width, height + 70 + 26 * len(lines)), BG)
     d = ImageDraw.Draw(image)
 
@@ -73,13 +82,27 @@ def draw(setup, problems=(), notes=()):
         x, y = at(hx + 0.3 * math.cos(setup.head), hy + 0.3 * math.sin(setup.head))
         d.text((x, y), "head", font=font(14), fill=INK, anchor="mm")
 
-    # The planned way round, from the start through each view.
-    where, route = setup.start, [at(setup.start.x, setup.start.y)]
+    # The planned way round, from the start through each view: red where the camera,
+    # facing as the rover will, reads no marker.
+    from .setup_file import visible_markers
+
+    pan = math.radians(setup.camera.pan)
+    where, points = setup.start, [(setup.start.x, setup.start.y)]
     for bearing in setup.views:
         path, _ = plan(where, setup.body, bearing, setup.obstacles)
-        route += [at(*p) for p in path]
+        points += path
         where = type(where)(*path[-1], 0.0)
-    d.line(route, fill=BLUE, width=2)
+    for (x0, y0), (x1, y1) in itertools.pairwise(points):
+        steps = max(1, round(math.dist((x0, y0), (x1, y1)) / 0.1))
+        heading = math.atan2(y1 - y0, x1 - x0)
+        if clockwise(setup.person, (x0, y0), (x1, y1)):
+            heading += math.pi  # it goes that way backwards
+        for k in range(steps):
+            a = (x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps)
+            b = (x0 + (x1 - x0) * (k + 1) / steps, y0 + (y1 - y0) * (k + 1) / steps)
+            mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            blind = not visible_markers(setup, *mid, heading + pan)
+            d.line([at(*a), at(*b)], fill=RED if blind else BLUE, width=3 if blind else 2)
 
     # Each view, with what its camera takes in, and a line to each marker it can read.
     from .setup_file import visible_markers
@@ -115,7 +138,7 @@ def draw(setup, problems=(), notes=()):
         d.rectangle((mx - 10, my - 10, mx + 10, my + 10), fill=INK)
         d.text((mx, my), str(n), font=font(13), fill=BG, anchor="mm")
 
-    key = "From above. Blue: the way round. Orange: 1 m from the person. Grey: furniture."
+    key = "From above. Blue: the way round; red where no marker is in view. Orange: 1 m from the person. Grey: furniture."
     d.text((12, height + 12), key, font=font(15), fill=DIM)
     legend = "Arrows: the way each marker and the start face. Green: markers each view can read."
     d.text((12, height + 36), legend, font=font(15), fill=DIM)
