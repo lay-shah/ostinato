@@ -158,6 +158,20 @@ def clockwise(center, here, there):
     return size > 0 and (ax * by - ay * bx) / size < -0.5
 
 
+def backwards(center, here, there, pan=math.pi / 2):
+    """Whether to go from `here` to `there` backwards, to keep a camera `pan` radians left
+    of the rover's front pointed more toward `center`. Only on stretches clearly round it,
+    more than 30 degrees from straight toward or away: there neither way helps."""
+    ax, ay = here[0] - center[0], here[1] - center[1]
+    bx, by = there[0] - here[0], there[1] - here[1]
+    size = math.hypot(ax, ay) * math.hypot(bx, by)
+    if size == 0 or abs(ax * by - ay * bx) / size <= 0.5:
+        return False
+    travel, inward = math.atan2(by, bx), math.atan2(-ay, -ax)
+    forward = abs(wrap(travel + pan - inward))
+    return abs(wrap(travel + math.pi + pan - inward)) < forward - 1e-9
+
+
 @dataclass(frozen=True)
 class Body:
     """A person: a point at the chest, or, lying down with `head` known, a line from the
@@ -269,6 +283,7 @@ class Mission:
     log: list = field(default_factory=list)
     ask_first: bool = False  # ask the person to raise a hand before leaving each view
     obstacles: list = field(default_factory=list)  # known ones, as (x, y, radius) in meters
+    pan: float = math.pi / 2  # radians left of the rover's front that the camera points
 
     def __post_init__(self):
         if not self.bearings:
@@ -326,9 +341,9 @@ class Mission:
         if self.state is State.DRIVING:
             return self._drive(t, pose, moving)
         if self.state is State.FACING:
-            # The camera looks to the left, so the person must be there.
+            # Turn until the camera points at the person.
             toward = math.atan2(self.person[1] - pose.y, self.person[0] - pose.x)
-            error = wrap(toward - math.pi / 2 - pose.heading)
+            error = wrap(toward - self.pan - pose.heading)
             if abs(error) < 0.05:
                 self._go(t, State.SETTLING)
                 self._stopped = t
@@ -384,11 +399,13 @@ class Mission:
         while self._path:
             near = ARRIVED if len(self._path) == 1 else 0.12
             if math.dist((pose.x, pose.y), self._path[0]) > near:
-                # The camera looks left. Going round clockwise, backwards keeps it on the
-                # person and the markers beyond them, instead of on the walls.
-                # Decided once for each point, so that small drift cannot flip it.
+                # Going round one way, the camera faces the walls; backwards turns it to the
+                # person and the markers beyond them. Decided once for each point, so that
+                # small drift cannot flip it.
                 if getattr(self, "_back_for", (None,))[0] != self._path[0]:
-                    back = len(self._path) > 1 and clockwise(self.person, (pose.x, pose.y), self._path[0])
+                    back = len(self._path) > 1 and backwards(
+                        self.person, (pose.x, pose.y), self._path[0], self.pan
+                    )
                     self._back_for = (self._path[0], back)
                 return steer(pose, self._path[0], reverse=self._back_for[1])
             self._path.pop(0)

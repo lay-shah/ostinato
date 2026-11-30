@@ -45,7 +45,7 @@ from pathlib import Path
 
 from .calibrate import Calibration
 from .localize import MARKER, Camera
-from .rover import CLEAR, KEEP_OUT, RING, TRAVEL, Body, Pose, clearance, clockwise, plan, wrap
+from .rover import CLEAR, KEEP_OUT, RING, TRAVEL, Body, Pose, backwards, clearance, plan, wrap
 
 
 @dataclass(frozen=True)
@@ -144,14 +144,14 @@ TURNED_AWAY = math.radians(65)
 def longest_blind(points, visible, pan, step=0.1, center=None):
     """The longest stretch of a route, in meters, along which the camera, `pan` left of
     the rover's front, sees no marker. `visible(x, y, facing)` lists markers. With
-    `center`, the person's chest, it goes round clockwise backwards, as the rover does."""
+    `center`, the person's chest, it goes backwards where the rover would."""
     longest = run = 0.0
     for (x0, y0), (x1, y1) in pairwise(points):
         length = math.dist((x0, y0), (x1, y1))
         if length == 0:
             continue
         heading = math.atan2(y1 - y0, x1 - x0)
-        if center is not None and clockwise(center, (x0, y0), (x1, y1)):
+        if center is not None and backwards(center, (x0, y0), (x1, y1), pan):
             heading += math.pi  # backwards
         for k in range(max(1, round(length / step))):
             f = (k + 0.5) / max(1, round(length / step))

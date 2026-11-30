@@ -10,7 +10,7 @@ import textwrap
 
 from PIL import Image, ImageDraw
 
-from .rover import KEEP_OUT, RING, TRAVEL, clockwise, plan
+from .rover import KEEP_OUT, RING, TRAVEL, backwards, plan
 from .setup_file import BLIND
 from .ui import AMBER, BG, BLUE, CARD, DIM, GREEN, INK, LINE, font
 
@@ -97,7 +97,7 @@ def draw(setup, problems=(), notes=()):
     for (x0, y0), (x1, y1) in itertools.pairwise(points):
         steps = max(1, round(math.dist((x0, y0), (x1, y1)) / 0.1))
         heading = math.atan2(y1 - y0, x1 - x0)
-        if clockwise(setup.person, (x0, y0), (x1, y1)):
+        if backwards(setup.person, (x0, y0), (x1, y1), pan):
             heading += math.pi  # it goes that way backwards
         for k in range(steps):
             a = (x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps)

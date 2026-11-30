@@ -338,9 +338,9 @@ class RoverDemo:
         c, s = math.cos(p.heading), math.sin(p.heading)
         corners = [(0.18, 0.0), (-0.14, 0.12), (-0.14, -0.12)]
         d.polygon([self._at(p.x + a * c - b * s, p.y + a * s + b * c) for a, b in corners], fill=GREEN)
-        if self.frame is not None:  # the camera looks to the left
+        if self.frame is not None:  # where the camera looks
             for spread in (-0.45, 0.45):
-                a = p.heading + math.pi / 2 + spread
+                a = p.heading + math.radians(self.setup.camera.pan) + spread
                 d.line([self._at(p.x, p.y), self._at(p.x + math.cos(a), p.y + math.sin(a))], fill=BLUE)
 
 
