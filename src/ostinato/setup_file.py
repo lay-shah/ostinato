@@ -210,7 +210,12 @@ def check_setup(setup):
         return visible_markers(setup, x, y, facing)
 
     start = setup.start
-    if not visible(start.x, start.y, start.heading + math.radians(setup.camera.pan)):
+    if not any(visible(start.x, start.y, math.radians(d)) for d in range(0, 360, 10)):
+        errors.append(
+            "no marker can be seen from the start, even turning right round, so it could not "
+            "tell where it is: add a marker in sight of it, or start it elsewhere"
+        )
+    elif not visible(start.x, start.y, start.heading + math.radians(setup.camera.pan)):
         warnings.append(
             "the camera sees no marker from the start, so the first leg runs on the wheels alone "
             "and it may stop to turn and look for one"
