@@ -120,4 +120,5 @@ Simulated wheels, sightings, and boards are kinder than real ones. Each result i
 - Whether blankets, thick clothing, or injuries hide chest motion
 - Frame rate on the robot's computer. On an Apple M4 laptop, finding markers nearly doubles the time for each picture, so a computer that runs the desktop app well may still be too slow for the rover
 - How long the mast shakes after stopping
+- Whether one marker is enough on the way round. A single marker 3 m away fixes the rover's distance and direction to it but not, together, its heading and sideways position: about 3 degrees of heading doubt is 0.15 m sideways, the limit it drives with. In simulated rooms where only one distant marker was in sight for a stretch, the rover stopped, unsure, rather than driving on. Two markers in view along the way avoid it.
 - How well markers are read, and the person is found, by a real camera in a real room. `--rehearse` answers this with a laptop, before anything is built

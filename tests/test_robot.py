@@ -86,12 +86,18 @@ class Hardware:
         return left or right
 
     def sightings(self):
+        """Markers the camera reads from where the rover really is, by the setup check's own
+        rule (in the picture, near enough for the way each faces, not behind furniture),
+        each a little wrong."""
+        from ostinato.setup_file import visible_markers
+
         found = []
-        for number, (x, y) in self.setup.markers.items():
+        facing = self.pose.heading + math.radians(self.setup.camera.pan)
+        for number in visible_markers(self.setup, self.pose.x, self.pose.y, facing):
+            x, y = self.setup.markers[number]
             bearing = wrap(math.atan2(y - self.pose.y, x - self.pose.x) - self.pose.heading)
-            if abs(wrap(bearing - math.radians(self.setup.camera.pan))) < 0.6:
-                distance = math.dist((x, y), (self.pose.x, self.pose.y)) * (1 + self.rng.normal(0, 0.02))
-                found.append(Sighting(number, distance, bearing + self.rng.normal(0, 0.01)))
+            distance = math.dist((x, y), (self.pose.x, self.pose.y)) * (1 + self.rng.normal(0, 0.02))
+            found.append(Sighting(number, distance, bearing + self.rng.normal(0, 0.01)))
         return found
 
     def ranges(self):
