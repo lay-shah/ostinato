@@ -275,7 +275,8 @@ def summarize(path, setup, raw=None):
             rows.append(json.loads(line))
         except json.JSONDecodeError:
             raise ValueError(f"line {n} of the log is damaged") from None
-    made_with = rows.pop(0)["setup"] if rows and "setup" in rows[0] else None  # older logs have none
+    header = rows.pop(0) if rows and "setup" in rows[0] else {}  # older logs have none
+    made_with = header.get("setup")
     if not rows:
         raise ValueError("the log is empty")
     path_m = sum(math.dist((a["x"], a["y"]), (b["x"], b["y"])) for a, b in pairwise(rows))
@@ -284,7 +285,8 @@ def summarize(path, setup, raw=None):
     for r in rows:
         if r["guard"] not in ("ok", "starting"):
             stops[r["guard"]] = stops.get(r["guard"], 0) + 1
-    lines = (
+    lines = ["Simulated run: no rover was driven."] if header.get("simulated") else []
+    lines += (
         []
         if made_with is None or raw is None or made_with == raw
         else ["Note: this log was made with a different setup file, so distances may be wrong."]
@@ -590,6 +592,8 @@ def main(argv=None):
         if listener:
             listener.close()
         if log:
+            if getattr(robot, "_t", None) is not None:
+                log.write(json.dumps(robot.record(robot._t)) + "\n")  # how it ended, always
             log.close()
         cv2.destroyAllWindows()
     print(f"Outcome: {robot.mission.outcome}")

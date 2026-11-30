@@ -139,3 +139,21 @@ def test_command_takes_a_setup_file(tmp_path):
     bad.write_text("{}")
     with pytest.raises(SystemExit):
         rover_demo.main(["--setup", str(bad)])
+
+
+def test_a_simulated_run_can_be_logged_and_replayed(tmp_path, capsys):
+    from pathlib import Path
+
+    from ostinato import robot
+
+    example = str(Path(__file__).parent.parent / "docs" / "room.example.json")
+    log = tmp_path / "sim.jsonl"
+    rover_demo.main(["--setup", example, "--log", str(log), "--no-window"])
+    assert "simulated: " in capsys.readouterr().out
+    robot.main(["--setup", example, "--replay", str(log)])
+    out = capsys.readouterr().out
+    assert out.startswith("Simulated run: no rover was driven.") and "Ended done:" in out
+    with pytest.raises(SystemExit):
+        rover_demo.main(["--log", str(tmp_path / "other.jsonl")])  # needs --setup
+    with pytest.raises(SystemExit):
+        rover_demo.main(["--setup", example, "--log", str(log), "--no-window"])  # never overwrites
