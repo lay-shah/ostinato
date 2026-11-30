@@ -36,8 +36,9 @@ def bounds(setup):
     return min(xs) - MARGIN, min(ys) - MARGIN, max(xs) + MARGIN, max(ys) + MARGIN
 
 
-def draw(setup, problems=(), notes=()):
-    """The map, as a PIL image. `problems` and `notes` are listed below it."""
+def draw(setup, problems=(), notes=(), run=()):
+    """The map, as a PIL image. `problems` and `notes` are listed below it. `run` is a run
+    log's rows, drawn as the way the rover went, by its own estimate."""
     left, bottom, right, top = bounds(setup)
     scale = SIZE / max(right - left, top - bottom)
     width, height = round((right - left) * scale), round((top - bottom) * scale)
@@ -149,6 +150,16 @@ def draw(setup, problems=(), notes=()):
         d.rectangle((mx - 10, my - 10, mx + 10, my + 10), fill=INK)
         d.text((mx, my), str(n), font=font(13), fill=BG, anchor="mm")
 
+    if run:
+        # Where it went, by its own estimate; a dot where it measured, a cross where it stopped.
+        d.line([at(r["x"], r["y"]) for r in run], fill=INK, width=2)
+        for r in run:
+            x, y = at(r["x"], r["y"])
+            if r.get("state") == "measuring":
+                d.ellipse((x - 4, y - 4, x + 4, y + 4), fill=GREEN)
+            elif r.get("guard") not in (None, "ok", "starting") or r.get("problem"):
+                d.line([(x - 5, y - 5), (x + 5, y + 5)], fill=AMBER, width=2)
+                d.line([(x - 5, y + 5), (x + 5, y - 5)], fill=AMBER, width=2)
     key = "From above. Blue: the way round; red where no marker is in view for over 1 m. Orange: 1 m from the person. Grey: furniture."
     d.text((12, height + 12), key, font=font(15), fill=DIM)
     legend = "Arrows: the way each marker and the start face. Green: markers each view can read."

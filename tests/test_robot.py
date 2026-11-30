@@ -939,6 +939,17 @@ def test_run_log(program, tmp_path, capsys):
     other.write_text(json.dumps({**ROOM, "person": [0.5, 0]}))
     main(["--setup", str(other), "--replay", str(log)])
     assert capsys.readouterr().out.startswith("Note: this log was made with a different setup file")
+    # Drawn on the room's map.
+    from PIL import Image
+
+    from ostinato import room_map
+
+    picture = tmp_path / "run.png"
+    main(["--setup", str(tmp_path / "room.json"), "--replay", str(log), "--map", str(picture)])
+    assert "Map of the run saved" in capsys.readouterr().out
+    drawn = Image.open(picture).convert("RGB")
+    plain = room_map.draw(Setup.load(tmp_path / "room.json"))
+    assert drawn.size == plain.size and drawn.tobytes() != plain.tobytes()  # the run is on it
     # A log is never overwritten.
     with pytest.raises(SystemExit):
         program(Camera(5), extra=["--log", str(log)])
