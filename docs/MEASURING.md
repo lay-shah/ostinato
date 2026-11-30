@@ -20,7 +20,7 @@ Getting +y on the wrong side mirrors the whole room: the check may still pass, b
 | `"person": [0, 0, head]` | The chest, and the direction from the chest to the head | Lying along +y with the head that way: 90. To the nearest 15 degrees is plenty |
 | `"markers": {"1": [x, y, facing]}` | Where each printed marker is, and the way its printed side faces | Measure along x, then along y. A marker on the wall at −x facing back into the room faces 0 |
 | `"start": [x, y, heading]` | Where the rover is put down, and the way its front faces | Facing the person from the +x side: 180 |
-| `"views": [30, 150]` | Directions from the chest to measure from, in order | Beside the chest, not past the head or feet: about 60 to 120 degrees from the head direction, either side. `--check` suggests views that suit the room's markers and furniture |
+| `"views": [30, 150]` | Directions from the chest to measure from, in order | Beside the chest, not past the head or feet: about 60 to 120 degrees from the head direction, either side. `--check` suggests views that suit the room's markers and furniture, and `"views": "auto"` uses them |
 | `"obstacles": [[x, y, r]]` | Furniture, as circles big enough to cover it | Middle and radius. Things not listed are found by the rover's distance sensors |
 | `"camera": {"height": 0.8}` | The lens's height above the floor | Needed for the rover to check the person is where the file says |
 
