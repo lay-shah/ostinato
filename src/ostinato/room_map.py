@@ -11,6 +11,7 @@ import textwrap
 from PIL import Image, ImageDraw
 
 from .rover import KEEP_OUT, RING, TRAVEL, clockwise, plan
+from .setup_file import BLIND
 from .ui import AMBER, BG, BLUE, CARD, DIM, GREEN, INK, LINE, font
 
 SIZE = 900  # px, the map's width
@@ -92,6 +93,7 @@ def draw(setup, problems=(), notes=()):
         path, _ = plan(where, setup.body, bearing, setup.obstacles)
         points += path
         where = type(where)(*path[-1], 0.0)
+    pieces = []  # (a, b, length, blind) for each 0.1 m of the route
     for (x0, y0), (x1, y1) in itertools.pairwise(points):
         steps = max(1, round(math.dist((x0, y0), (x1, y1)) / 0.1))
         heading = math.atan2(y1 - y0, x1 - x0)
@@ -101,8 +103,17 @@ def draw(setup, problems=(), notes=()):
             a = (x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps)
             b = (x0 + (x1 - x0) * (k + 1) / steps, y0 + (y1 - y0) * (k + 1) / steps)
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            blind = not visible_markers(setup, *mid, heading + pan)
-            d.line([at(*a), at(*b)], fill=RED if blind else BLUE, width=3 if blind else 2)
+            pieces.append((a, b, math.dist(a, b), not visible_markers(setup, *mid, heading + pan)))
+    # Red only along blind stretches longer than the check notes, so short gaps do not alarm.
+    i = 0
+    while i < len(pieces):
+        j = i
+        while j < len(pieces) and pieces[j][3] == pieces[i][3]:
+            j += 1
+        red = pieces[i][3] and sum(p[2] for p in pieces[i:j]) > BLIND
+        for a, b, _, _ in pieces[i:j]:
+            d.line([at(*a), at(*b)], fill=RED if red else BLUE, width=3 if red else 2)
+        i = j
 
     # Each view, with what its camera takes in, and a line to each marker it can read.
     from .setup_file import visible_markers
@@ -138,7 +149,7 @@ def draw(setup, problems=(), notes=()):
         d.rectangle((mx - 10, my - 10, mx + 10, my + 10), fill=INK)
         d.text((mx, my), str(n), font=font(13), fill=BG, anchor="mm")
 
-    key = "From above. Blue: the way round; red where no marker is in view. Orange: 1 m from the person. Grey: furniture."
+    key = "From above. Blue: the way round; red where no marker is in view for over 1 m. Orange: 1 m from the person. Grey: furniture."
     d.text((12, height + 12), key, font=font(15), fill=DIM)
     legend = "Arrows: the way each marker and the start face. Green: markers each view can read."
     d.text((12, height + 36), legend, font=font(15), fill=DIM)
