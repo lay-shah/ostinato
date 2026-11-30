@@ -259,12 +259,21 @@ def check_setup(setup):
             errors.append(f"view {i} is too near an obstacle: it needs {CLEAR} m from its edge")
     where = setup.start
     for i, bearing in enumerate(setup.views, 1):
-        path, long_way = plan(where, body, bearing, setup.obstacles)
-        if clearance([(where.x, where.y), *path], setup.obstacles) < CLEAR:
+        path, long_way, travel = plan(where, body, bearing, setup.obstacles, detail=True)
+        route = [(where.x, where.y), *path]
+        on_way = [n for n, (mx, my) in setup.markers.items() if clearance(route, [(mx, my, 0.0)]) < 0.35]
+        if on_way:
+            listed = ", ".join(map(str, on_way))
+            errors.append(f"marker{'s' if len(on_way) > 1 else ''} {listed} on the way to view {i}; move it")
+        way = "the long way" if long_way else "the short way"
+        if clearance(route, setup.obstacles) < CLEAR:
             errors.append(f"the way to view {i} passes an obstacle whichever way round it goes")
+        elif travel != TRAVEL:
+            warnings.append(
+                f"to pass the furniture, it goes {way} round to view {i}, {travel} m from the person"
+            )
         elif long_way:
             warnings.append(f"the short way to view {i} passes an obstacle, so it will go the long way round")
-        route = [(where.x, where.y), *path]
         blind = longest_blind(route[:-1], visible, math.radians(setup.camera.pan), center=setup.person)
         blind = max(blind, longest_blind(route[-2:], visible, math.radians(setup.camera.pan)))
         if blind > BLIND:

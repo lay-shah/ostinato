@@ -216,9 +216,10 @@ def as_body(person):
     return person if isinstance(person, Body) else Body(tuple(person))
 
 
-def ring_path(pose, person, bearing, long_way=False):
-    """Points around the person to the viewpoint at `bearing`, never cutting across.
-    `person` is a Body, or (x, y) for a point. The shorter way round, unless `long_way`."""
+def ring_path(pose, person, bearing, long_way=False, travel=TRAVEL):
+    """Points around the person to the viewpoint at `bearing`, never cutting across,
+    `travel` meters from the body. `person` is a Body, or (x, y) for a point. The
+    shorter way round, unless `long_way`."""
     body = as_body(person)
     cx, cy = body.chest
     here = math.atan2(pose.y - cy, pose.x - cx)
@@ -230,10 +231,10 @@ def ring_path(pose, person, bearing, long_way=False):
         return [view]  # nearly there: straight in
     # Points about 0.4 m apart along the line (15 degrees for a point person), the far
     # ends of a body being up to FEET further out.
-    reach = TRAVEL + (0.0 if body.head is None else max(HEAD, FEET))
-    steps = max(1, math.ceil(abs(sweep) * reach / (TRAVEL * math.radians(15))))
+    reach = travel + (0.0 if body.head is None else max(HEAD, FEET))
+    steps = max(1, math.ceil(abs(sweep) * reach / (travel * math.radians(15))))
     # A chord dips inside the line, so the points sit slightly outside it.
-    out = TRAVEL / math.cos(math.radians(7.5))
+    out = travel / math.cos(math.radians(7.5))
     angles = [here + sweep * i / steps for i in range(steps + 1)]
     return [*(body.around(a, out) for a in angles), view]
 
@@ -251,17 +252,30 @@ def clearance(points, obstacles):
     return least
 
 
-def plan(pose, person, bearing, obstacles=()):
+# Distances from the body to go round at when furniture blocks TRAVEL both ways, in
+# order: a little wider, then a little nearer. No wider, as walls are not in the setup
+# file; no nearer, to leave the guard room for the position's uncertainty.
+DETOURS = (1.8, 1.35)
+
+
+def plan(pose, person, bearing, obstacles=(), detail=False):
     """The way round to the viewpoint at `bearing`: the short way, unless it passes a
-    known obstacle and the long way does not. Returns (points, long_way)."""
+    known obstacle and the long way does not; then the same a little wider or nearer.
+    Returns (points, long_way), and with `detail`, the distance from the body as well."""
     here = [(pose.x, pose.y)]
+    for travel in (TRAVEL, *DETOURS):
+        for long_way in (False, True):
+            path = ring_path(pose, person, bearing, long_way, travel)
+            if not obstacles or clearance(here + path, obstacles) >= CLEAR:
+                return (path, long_way, travel) if detail else (path, long_way)
     short = ring_path(pose, person, bearing)
-    if clearance(here + short, obstacles) >= CLEAR:
-        return short, False
     long = ring_path(pose, person, bearing, long_way=True)
-    if clearance(here + long, obstacles) > clearance(here + short, obstacles):
-        return long, True
-    return short, False
+    best = (
+        (long, True)
+        if clearance(here + long, obstacles) > clearance(here + short, obstacles)
+        else (short, False)
+    )
+    return (*best, TRAVEL) if detail else best
 
 
 class State(Enum):
