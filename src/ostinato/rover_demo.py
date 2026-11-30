@@ -7,6 +7,7 @@ estimate, and decisions are the real code. Nothing here is a robot.
 """
 
 import argparse
+import json
 import math
 import time
 from pathlib import Path
@@ -347,13 +348,35 @@ class RoverDemo:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--setup", type=Path, help="drive this room's setup file instead of the drawn room")
+    parser.add_argument(
+        "--log", type=Path, help="with --setup: save the run like the rover's own, for --replay (a new file)"
+    )
+    parser.add_argument("--no-window", action="store_true", help="run to the end at once, without drawing")
     args = parser.parse_args(argv)
-    setup = None
-    if args.setup:
-        try:
+    if args.log and not args.setup:
+        parser.error("--log needs --setup, so that the run can be replayed against it")
+    setup = log = None
+    try:
+        if args.setup:
             setup = Setup.load(args.setup)
-        except ValueError as error:
-            parser.exit(1, f"{error}\n")
+        if args.log:
+            args.log.parent.mkdir(parents=True, exist_ok=True)
+            log = args.log.open("x")
+            log.write(json.dumps({"setup": json.loads(args.setup.read_text()), "simulated": True}) + "\n")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+    if args.no_window:
+        demo, logged = RoverDemo(setup=setup), -1.0
+        while not demo.done and demo.t < 600:
+            demo.step()
+            if log and demo.t - logged >= 0.5:
+                log.write(json.dumps(demo.robot.record(demo.t)) + "\n")
+                logged = demo.t
+        if log:
+            log.write(json.dumps(demo.robot.record(demo.t)) + "\n")  # how it ended, always
+            log.close()
+        print(f"{demo.t:.0f} s, simulated: {demo.mission.outcome}")
+        return
     title = "Ostinato rover simulation"
     cv2.namedWindow(title, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
     cv2.resizeWindow(title, W, H)
