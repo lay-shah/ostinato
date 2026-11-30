@@ -137,6 +137,7 @@ class Robot:
             # Never while settling or measuring.
             if self.searched < 2 * math.pi:
                 self.searched += abs(self.drive.turn) * self._dt(t)
+                self.mission.hold(self._dt(t))
                 want = Drive(0.0, SEARCH_TURN)
             else:
                 want = STOP

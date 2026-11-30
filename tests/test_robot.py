@@ -1174,3 +1174,57 @@ def test_a_camera_on_the_right_works_too(board_program, tmp_path):
     )
     measured = [view for _, state, view in robot.mission.log if state == "measuring"]
     assert measured == [0, 1] and robot.person_problem is None and nearest > KEEP_OUT
+
+
+def random_room(rng):
+    """A made-up room: a person lying any way (or no head direction), markers on the walls
+    of a 7 m room facing in, up to four pieces of furniture, the camera on either side."""
+    walls = {}
+    for n in range(1, int(rng.integers(4, 9))):
+        a = rng.uniform(-math.pi, math.pi)
+        walls[str(n)] = [
+            round(3.5 * math.cos(a), 2),
+            round(3.5 * math.sin(a), 2),
+            round((math.degrees(a) + 180) % 360, 1),
+        ]
+    obstacles = []
+    for _ in range(int(rng.integers(0, 5))):
+        a, r = rng.uniform(-math.pi, math.pi), rng.uniform(2.0, 3.2)
+        obstacles.append(
+            [round(r * math.cos(a), 2), round(r * math.sin(a), 2), round(float(rng.uniform(0.15, 0.4)), 2)]
+        )
+    a = rng.uniform(-math.pi, math.pi)
+    start = [round(2.7 * math.cos(a), 2), round(2.7 * math.sin(a), 2), round(math.degrees(a) + 180, 1)]
+    head = round(float(rng.uniform(0, 360)), 1)
+    person = [0, 0, head] if rng.random() < 0.8 else [0, 0]
+    camera = {"fov": 70, "pitch": 20, "height": 0.8, "pan": float(rng.choice([90, -90]))}
+    return {"track": 0.27, "ticks_per_meter": 2000, "start": start, "person": person, "views": "auto",
+            "markers": walls, "obstacles": obstacles, "camera": camera, "battery_low": 10.5}  # fmt: skip
+
+
+def test_random_rooms_the_check_accepts_are_driven_safely(board_program, tmp_path):
+    """Made-up rooms, with 30% of messages lost: every one the check accepts reaches and
+    measures at every view, keeps 1 m from the person, and clear of the furniture. This
+    found, among others, views that could only be reached through furniture, a camera
+    on the right turned away, and legs timing out while turning to look for markers."""
+    rng, accepted = np.random.default_rng(7), 0
+    for i in range(24):
+        room = random_room(rng)
+        path = tmp_path / "room.json"
+        path.write_text(json.dumps(room))
+        try:
+            setup = Setup.load(path)
+        except ValueError as error:
+            assert "cannot be reached past the furniture" in str(error)
+            continue
+        if check_setup(setup)[0]:
+            continue
+        accepted += 1
+        lies = {"lies": room["person"][2]} if len(room["person"]) == 3 else {}
+        robot, nearest, _ = drive(
+            board_program, setup, i, until=State.DONE, seconds=500, breathing=False, loss=0.3, **lies
+        )
+        measured = sorted({v for _, s, v in robot.mission.log if s == "measuring"})
+        assert measured == list(range(len(setup.views))), (i, robot.mission.log[-4:], robot.status())
+        assert nearest > KEEP_OUT and robot.furniture > 0.15 and robot.person_problem is None, i
+    assert accepted >= 18

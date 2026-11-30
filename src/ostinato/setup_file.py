@@ -312,32 +312,45 @@ def suggest_views(setup, count=2):
     def in_order(views):  # nearest to the start first, then on round
         return sorted(views, key=lambda c: abs(wrap(math.radians(c) - start)))
 
-    def reachable(views):
-        """Whether the way from the start through each view keeps clear of furniture."""
-        where = setup.start
+    pan = math.radians(setup.camera.pan)
+
+    def blind_excess(views):
+        """None if the way from the start through each view passes furniture; otherwise
+        the meters of it, beyond BLIND on each leg, with no marker in view."""
+        where, excess = setup.start, 0.0
         for degrees in in_order(views):
             path, _ = plan(where, setup.body, math.radians(degrees), setup.obstacles)
-            if clearance([(where.x, where.y), *path], setup.obstacles) < CLEAR:
-                return False
+            route = [(where.x, where.y), *path]
+            if clearance(route, setup.obstacles) < CLEAR:
+                return None
+            seen = lambda x, y, facing: visible_markers(setup, x, y, facing)
+            excess += max(0.0, longest_blind(route[:-1], seen, pan, center=setup.person) - BLIND)
             where = Pose(*path[-1], 0.0)
-        return True
+        return excess
 
-    # The best-scoring views, at least 60 degrees apart, that can all be reached in turn.
+    # The best views, at least 60 degrees apart, that can all be reached in turn, each
+    # meter of blind driving costing half a marker. Only the best few hundred sets by their
+    # own scores are tried, to keep this quick.
     ranked = sorted(candidates, reverse=True)
     for size in range(count, 0, -1):
+        sets = [
+            combo
+            for combo in itertools.combinations(ranked, size)
+            if all(
+                abs(wrap(math.radians(a - b))) >= math.radians(60)
+                for (_, a), (_, b) in itertools.combinations(combo, 2)
+            )
+        ]
+        sets.sort(key=lambda combo: -sum(sc for sc, _ in combo))
         best = None
-        for combo in itertools.combinations(ranked, size):
-            angles = [d for _, d in combo]
-            if any(
-                abs(wrap(math.radians(a - b))) < math.radians(60)
-                for a, b in itertools.combinations(angles, 2)
-            ):
-                continue
+        for combo in sets[:300]:
             score = sum(sc for sc, _ in combo)
             if best is not None and score <= best[0]:
-                continue
-            if reachable(angles):
-                best = (score, angles)
+                break  # blindness only lowers a score
+            angles = [d for _, d in combo]
+            excess = blind_excess(angles)
+            if excess is not None and (best is None or score - 0.5 * excess > best[0]):
+                best = (score - 0.5 * excess, angles)
         if best:
             return in_order(best[1])
     return []
