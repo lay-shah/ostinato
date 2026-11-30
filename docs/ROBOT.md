@@ -91,19 +91,27 @@ It combines the wheel encoders with the printed markers, which the measuring cam
 
 ## Tested so far, in simulation only
 
-Simulated wheels, sightings, and boards are kinder than real ones.
+Simulated wheels, sightings, and boards are kinder than real ones. Each result is from drives against the board's own compiled code unless it says otherwise.
 
-- Against the compiled board code, 300 of 300 drives reached the first viewpoint, including with 30% of messages lost or damaged, and none came nearer than 1.2 m. Hiding markers beyond 4 m changed nothing in 120 more drives.
-- Everything at once, in the example room with the person lying down and furniture on the short way to view 1: 8 of 8 drives measured at both views, with and without 20% of messages lost, never nearer than 1.26 m to the person or 1.17 m to the furniture. This found two problems, now fixed: going round at 1.25 m, the guard's margin for uncertainty held the rover still near the feet, so it now goes round at 1.5 m and comes in to 1.25 m at each view; the long way round needed more than the 90 s a leg was allowed; and going round clockwise, the camera faced the walls, so it now drives that way backwards.
+**Getting there and keeping clear**
+
+- 300 of 300 drives reached the first viewpoint, with up to 30% of messages lost or damaged, and none came nearer than 1.24 m to the person (rerun after the changes below).
+- Everything at once, in the example room with the person lying down and furniture on the short way to view 1: 8 of 8 drives measured at both views, with and without 20% of messages lost, never nearer than 1.26 m to the person or 1.17 m to the furniture. This found three problems, now fixed: going round at 1.25 m, the guard's margin for uncertainty held the rover still near the feet, so it goes round at 1.5 m and comes in to 1.25 m at each view; the long way round needed more than the 90 s a leg was allowed; and going round clockwise, the camera faced the walls, so it drives that way backwards.
+- Around a person lying down, with views on both sides: told which way the head is, it came no nearer than 1.24 m to any part of them in 20 drives. Told only where the chest is, it passed 0.15 m from the feet. Give the head direction.
+- With a box on the short way round to a viewpoint, it stopped for it, turned back, and reached the view the other way round, in 5 of 5 drives (plain simulation). It tries the other way once per view, then moves on.
 - Reversing round clockwise into a box the setup file does not list, the rear sensor stopped it, and it went the other way forwards: 3 of 3 drives, at least 0.3 m short of the box.
-- With a box on the short way round to a viewpoint, it stopped for it, turned back, and reached the view the other way round, in 5 of 5 drives. It tries the other way once per view, then moves on.
+
+**Stopping when something is wrong**
+
 - With no marker in sight, it turned once and stopped. After a cut cable, an emergency stop, or a board restart, the wheels never turned again.
 - The person check caught every shift of 0.28 m or more, with no false alarms in 30 drives. Real pose estimates are rougher, so expect false stops.
-- Drawn markers, 16 cm, read by a 720p 70 degree camera: facing it, reliably to 6 m when sharp and 5 m when blurred (2 px), with distances off by 1-3% and directions by about 0.001 rad. That is inside what the position estimate assumes (4% and 0.02 rad) to about 4 m. Turned 50 degrees away and blurred, only to about 3 m, and blurred in a dim room, 2 m. Without facings in the setup file, the check counts every marker within 4.9 m as seen, whichever way it faces.
-- With the picture shaking for 4 s after it stopped, the rover held still and began measuring 2 s after the shaking ended. The steadiness check settled on a still, grainy picture and waited out a simulated 10 px wobble.
-- Around a person lying down, with views on both sides: told which way the head is, it came no nearer than 1.24 m to any part of them in 20 drives. Told only where the chest is, it passed 0.15 m from the feet. Give the head direction.
-- Seeing shoulders and hips through the camera, the rover stopped in 10 of 10 drives when the person lay 55 degrees or more from the setup file, head and feet swapped included, and in none up to 35 degrees. The simulated pose points are cleaner than a real pose model's.
-- The board program, on simulated motors 15% weaker than it assumes, held speed within 5% and stopped within about 0.5 s of silence.
+- Seeing shoulders and hips through the camera, it stopped in 10 of 10 drives when the person lay 55 degrees or more from the setup file, head and feet swapped included, and in none up to 35 degrees. The simulated pose points are cleaner than a real pose model's.
+- With the picture shaking for 4 s after it stopped, it held still and began measuring 2 s after the shaking ended. The steadiness check settled on a still, grainy picture and waited out a simulated 10 px wobble.
+- The board program, on simulated motors 15% weaker than it assumes, held speed within 5% and stopped within about 0.5 s of silence. It cut the motors about a second after the battery fell below its cutoff, and did not start them again when the voltage recovered.
+
+**Reading markers** (drawn pictures, not drives)
+
+- 16 cm markers, read by a 720p 70 degree camera: facing it, reliably to 6 m when sharp and 5 m when blurred (2 px), with distances off by 1-3% and directions by about 0.001 rad. That is inside what the position estimate assumes (4% and 0.02 rad) to about 4 m. Turned 50 degrees away and blurred, only to about 3 m, and blurred in a dim room, 2 m. Without facings in the setup file, the check counts every marker within 4.9 m as seen, whichever way it faces.
 
 ## Still unknown
 
