@@ -1246,3 +1246,25 @@ def test_random_rooms_the_check_accepts_are_driven_safely(board_program, tmp_pat
         assert measured == list(range(len(setup.views))), (i, robot.mission.log[-4:], robot.status())
         assert nearest > KEEP_OUT and robot.furniture > 0.15 and robot.person_problem is None, i
     assert accepted >= 18
+
+
+@pytest.mark.parametrize(
+    "change,words",
+    [
+        ({"markers": [[1, 2, 3]]}, '"markers" must look like {"1": [x, y, facing], ...}'),
+        ({"person": None}, '"person" is missing'),
+        ({"start": "2.4, 0.3, 180"}, '"start" must look like [x, y, heading]'),
+        ({"views": 30}, '"views" is a list of degrees, or "auto"'),
+        ({"camera": {"fov": 70, "height": "0.8m"}}, "a number could not be read"),
+        ({"marker": {"1": [0, 3]}}, 'unknown entry "marker"; did you mean "markers"?'),
+        ({"obstacle": [[1, 2, 0.3]]}, 'unknown entry "obstacle"; did you mean "obstacles"?'),
+    ],
+)
+def test_setup_file_mistakes_are_named_plainly(tmp_path, change, words):
+    room = {**ROOM, **change}
+    room = {k: v for k, v in room.items() if v is not None}
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(room))
+    with pytest.raises(ValueError) as error:
+        Setup.load(path)
+    assert str(error.value).startswith("setup file: ") and words in str(error.value)

@@ -48,6 +48,39 @@ from .calibrate import Calibration
 from .localize import MARKER, Camera
 from .rover import CLEAR, KEEP_OUT, RING, TRAVEL, Body, Pose, backwards, clearance, plan, wrap
 
+ENTRIES = {
+    "track": True, "ticks_per_meter": True, "start": True, "person": True, "views": True,
+    "markers": True, "camera": False, "obstacles": False, "battery_low": False,
+}  # fmt: skip
+
+
+def _shape(raw):
+    """Plain words for the mistakes easiest to make in a setup file by hand."""
+    import difflib
+
+    if not isinstance(raw, dict):
+        raise ValueError("setup file: it must be one {...} object")  # noqa: TRY004 - callers catch ValueError
+    for key in raw:
+        if key not in ENTRIES:
+            near = difflib.get_close_matches(key, ENTRIES, n=1)
+            hint = f'; did you mean "{near[0]}"?' if near else ""
+            raise ValueError(f'setup file: unknown entry "{key}"{hint}')
+    for key, needed in ENTRIES.items():
+        if needed and key not in raw:
+            raise ValueError(f'setup file: "{key}" is missing')
+    shapes = {
+        "start": (list, "[x, y, heading]"),
+        "person": (list, "[x, y] or [x, y, head]"),
+        "markers": (dict, '{"1": [x, y, facing], ...}'),
+        "camera": (dict, '{"height": 0.8, ...}'),
+        "obstacles": (list, "[[x, y, radius], ...]"),
+    }
+    for key, (kind, form) in shapes.items():
+        if key in raw and not isinstance(raw[key], kind):
+            raise ValueError(f'setup file: "{key}" must look like {form}')
+    if not (raw["views"] == "auto" or isinstance(raw["views"], list)):
+        raise ValueError('setup file: "views" is a list of degrees, or "auto"')
+
 
 @dataclass(frozen=True)
 class Setup:
@@ -73,6 +106,10 @@ class Setup:
     def load(cls, path):
         try:
             raw = json.loads(Path(path).read_text())
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError(f"setup file: {error}") from None
+        _shape(raw)
+        try:
             x, y, heading = (float(v) for v in raw["start"])
             camera = dict(raw.get("camera", {}))
             if not camera.keys() <= {"fov", "pitch", "pan", "height", "calibration"}:
@@ -105,8 +142,12 @@ class Setup:
             if len(raw["person"]) not in (2, 3):
                 raise ValueError("setup file: person is [x, y] or [x, y, head]")
             sizes = [len(p) for p in raw["markers"].values()]
-        except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
+        except (KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"setup file: {error}") from None
+        except ValueError as error:
+            if str(error).startswith("setup file"):
+                raise
+            raise ValueError(f"setup file: a number could not be read: {error}") from None
         numbers = [setup.track, setup.ticks_per_meter, *setup.person, *setup.views]
         numbers += [] if setup.head is None else [setup.head]
         numbers += [v for o in setup.obstacles for v in o]
