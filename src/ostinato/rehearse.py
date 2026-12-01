@@ -14,6 +14,8 @@ from .rover import CHEST_HEIGHT, MOVED, Pose, clearance, wrap
 from .setup_file import marker_reach, view_pose
 from .shake import Steadiness
 
+MARKER_OFF = 0.1  # m: a marker seen further than this from where the file says is shown where it seems
+
 
 def fix_from_markers(setup, guess, sightings):
     """Where the camera must be, from two or more marker sightings, as a Pose: the best fit
@@ -55,9 +57,14 @@ def rehearsal(setup, pose, sightings, chest=None, axis=None):
         if n in seen:
             s = seen[n]
             off = math.degrees(wrap(s.bearing - bearing))
+            # Where this sighting puts the marker, if the camera stands where the file says.
+            wx, wy = place(pose, s)
+            moved = math.dist((wx, wy), (mx, my))
+            where = f"; it appears to be at ({wx:.2f}, {wy:.2f}), the file says ({mx:.2f}, {my:.2f})"
             lines.append(
                 f"marker {n}: {s.distance:.2f} m, expected {expected}; "
                 f"{round(100 * (s.distance - distance) / distance):+d}% and {round(off):+d} degrees off"
+                + (where if moved > MARKER_OFF else "")
             )
         elif abs(across) < math.degrees(half):
             hidden = clearance([(pose.x, pose.y), (mx, my)], setup.obstacles) <= 0
