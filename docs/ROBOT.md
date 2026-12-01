@@ -79,7 +79,7 @@ Each layer stops the wheels on its own, so one failing does not move the rover.
 | `python -m ostinato.robot --setup room.json --rehearse all`, or double-click `launch/Rover Rehearsal.command` | No board needed: stand a webcam at the start and then each view, pressing N to move on, and compare what it sees, markers, the person, and which way they lie, with the setup file. A summary for every place ends it. `--rehearse 1` does one view, 0 the start |
 | `python -m ostinato.remote --make-key key.txt` | Makes the key shared by the remote and the rover |
 | `python -m ostinato.robot --setup room.json --port … --key key.txt` | Runs the rover. It refuses a setup file the check finds problems in, and starts stopped. Before leaving each view it asks the person aloud to raise a hand, unless `--no-prompt` |
-| `python -m ostinato.remote --robot <address> --key key.txt` | The operator's window: G lets it move, Space stops it |
+| `python -m ostinato.remote --robot <address> --key key.txt` | The operator's window: G lets it move, Space stops it. Add `--setup room.json` to see on the room's map where the rover thinks it is, and how sure |
 | `… --log data/run.jsonl`, then `--replay data/run.jsonl` | Saves and summarizes a run, without pictures; add `--map run.png` to draw the way it went on the room |
 | `python -m ostinato.rover_demo`, or `--setup room.json` for your own room | The whole thing on a drawn person and room, or in the room a setup file describes, furniture included; also `launch/Rover Simulation.command` |
 

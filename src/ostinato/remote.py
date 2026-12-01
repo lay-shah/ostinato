@@ -13,6 +13,7 @@ the last 2 s, so recorded heartbeats cannot be played back later.
 import argparse
 import hashlib
 import hmac
+import math
 import os
 import secrets
 import socket
@@ -143,7 +144,7 @@ class Remote:
         self.sock = sock or socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setblocking(False)
         self.go, self.count, self.nonce = False, 0, "-"
-        self.status, self.heard = "no answer yet", None
+        self.status, self.heard, self.pose = "no answer yet", None, None
 
     def step(self, now):
         while True:
@@ -156,7 +157,8 @@ class Remote:
                 continue
             parts = body.split(",", 2)
             if len(parts) == 3 and parts[0] == "S":
-                self.nonce, self.status, self.heard = parts[1], parts[2], now
+                self.nonce, self.heard = parts[1], now
+                self.pose, self.status = split_pose(parts[2])
         self.count += 1
         try:
             self.sock.sendto(sign(self.key, f"H,{self.nonce},{self.count},{int(self.go)}"), self.robot)
@@ -168,6 +170,44 @@ class Remote:
 
     def close(self):
         self.sock.close()
+
+
+def split_pose(status):
+    """A rover status may start "@x y heading uncertainty;": where it thinks it is.
+    Returns ((x, y, heading, uncertainty) or None, the rest)."""
+    if status.startswith("@") and ";" in status:
+        tag, rest = status[1:].split(";", 1)
+        try:
+            values = tuple(float(v) for v in tag.split())
+        except ValueError:
+            return None, status
+        if len(values) == 4 and all(math.isfinite(v) for v in values):
+            return values, rest
+    return None, status
+
+
+def map_view(setup, pose, width=420):
+    """The room from above, BGR, with the rover where it thinks it is: a triangle, and a
+    circle for how sure it is. `pose` is (x, y, heading, uncertainty) or None."""
+    import cv2
+    import numpy as np
+
+    from .room_map import bounds, draw
+
+    picture = draw(setup)
+    left, bottom, right, top = bounds(setup)
+    scale = picture.width / max(right - left, top - bottom)
+    image = cv2.cvtColor(np.array(picture), cv2.COLOR_RGB2BGR)
+    if pose is not None:
+        x, y, heading, sure = pose
+        at = lambda px, py: (int((px - left) * scale), int((top - py) * scale))
+        c, s = math.cos(heading), math.sin(heading)
+        tip = [(0.25, 0.0), (-0.15, 0.15), (-0.15, -0.15)]
+        corners = np.array([at(x + a * c - b * s, y + a * s + b * c) for a, b in tip], np.int32)
+        cv2.fillPoly(image, [corners], (120, 210, 120))
+        cv2.circle(image, at(x, y), max(3, int(2 * sure * scale)), (84, 178, 250), 2)
+    height = round(image.shape[0] * width / image.shape[1])
+    return cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
 
 
 def lines(remote, now):
@@ -191,6 +231,9 @@ def main(argv=None):
     parser.add_argument("--robot", help="the rover's address on the network")
     parser.add_argument("--key", type=Path, help="the shared key file")
     parser.add_argument("--make-key", type=Path, metavar="FILE", help="make a new key file and stop")
+    parser.add_argument(
+        "--setup", type=Path, help="the room's setup file, to show where the rover is on its map"
+    )
     args = parser.parse_args(argv)
     if args.make_key:
         try:
@@ -200,7 +243,12 @@ def main(argv=None):
         return
     if not (args.robot and args.key):
         parser.error("give --robot and --key, or --make-key")
+    setup = None
     try:
+        if args.setup:
+            from .setup_file import Setup
+
+            setup = Setup.load(args.setup)
         remote = Remote(load_key(args.key), args.robot)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
@@ -218,6 +266,13 @@ def main(argv=None):
                 cv2.putText(
                     screen, text, (20, 45 + 44 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8 if i else 1.1, color, 2
                 )
+            if setup is not None:
+                room = map_view(setup, remote.pose)
+                tall = max(screen.shape[0], room.shape[0])
+                both = np.full((tall, screen.shape[1] + room.shape[1], 3), 30, np.uint8)
+                both[: screen.shape[0], : screen.shape[1]] = screen
+                both[: room.shape[0], screen.shape[1] :] = room
+                screen = both
             cv2.imshow(title, screen)
             key = cv2.waitKey(max(1, int(EVERY * 1000))) & 0xFF
             if key == ord("g"):
