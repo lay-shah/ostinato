@@ -58,6 +58,8 @@ The simulation comparison reports mission time to a usable result averaged over 
 
 ## Guided trials
 
+Before the first session, the observer can practise counting with `python -m ostinato.trial --practice`: a drawn chest breathes for 30 seconds at a rate they are not told, and they are told how far their count was off. Within one breath is as good as counting gets over 30 seconds. The drawn chest moves more plainly than a real one, so this practises the counting, not spotting small movements.
+
 Double-click `launch/Breathing Trials.command` on a Mac, or run `python -m ostinato.trial`. It names the files, alternates the view order, says when to start and stop counting, hides estimates until the session ends, and then shows the accuracy. The steps above do the same by hand.
 
 The accuracy report also gives each camera position's own numbers, and compares the two views of each trial. Both views watched the same breaths, so the comparison is fair. It counts how often each view was closer to the count, how often they were within 0.5 breaths/min of each other, and how often only one of them gave a rate. For an uneven split, it says how often two equally good views would split that unevenly by luck alone (a two-sided sign test). With 3 of 4, that is 62%, which shows nothing yet. Even a small number only means the split is unlikely to be luck. Windows from the same person are related, and a hand count can be off by about 2 breaths/min.

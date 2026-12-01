@@ -118,7 +118,24 @@ def main(argv=None):
         "--folder", type=Path, default=Path("data"), help="where trials are saved (default: data)"
     )
     parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--practice", action="store_true", help="practise counting breaths on a drawn chest")
     args = parser.parse_args(argv)
+    if args.practice:
+        import cv2
+
+        from . import practice
+
+        def show(picture):
+            cv2.imshow("Count the breaths", picture)
+            return cv2.waitKey(int(1000 / practice.FPS)) & 0xFF != ord("q")
+
+        try:
+            practice.run(show=show)
+        except (KeyboardInterrupt, EOFError):
+            pass
+        finally:
+            cv2.destroyAllWindows()
+        return
     try:
         saved = run(args.folder, args.camera)
         if saved:
