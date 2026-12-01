@@ -277,6 +277,17 @@ def check_setup(setup):
             )
         else:
             errors.append(f"view {i} sees no marker: put one beyond the person, as seen from there")
+    angles = [setup.start.heading, *setup.views, *setup.facings.values()]
+    angles += [] if setup.head is None else [setup.head]
+    degrees = [math.degrees(a) for a in angles]
+    if (
+        not setup.auto_views
+        and all(abs(d) <= 6.3 for d in degrees)
+        and any(abs(d - round(d)) > 0.01 for d in degrees)
+    ):
+        warnings.append(
+            "every angle is under 6.3 and some are not whole: are they in radians? They must be in degrees"
+        )
     if setup.lens_height is None:
         warnings.append(
             "no camera height: the rover cannot check that the person is where the file says, "

@@ -1269,3 +1269,19 @@ def test_setup_file_mistakes_are_named_plainly(tmp_path, change, words):
     with pytest.raises(ValueError) as error:
         Setup.load(path)
     assert str(error.value).startswith("setup file: ") and words in str(error.value)
+
+
+def test_angles_in_radians_are_noticed(tmp_path):
+    from ostinato.setup_file import check_setup
+
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+    radians = {**example, "start": [2.4, 0.3, 3.14], "person": [0, 0, 1.57], "views": [0.52, 2.62],
+               "markers": {"1": [-2.5, -1.4, 0.52], "2": [-3.0, 0.0, 0], "3": [2.5, -1.4, 2.62], "4": [3.0, 0.0, 3.14]}}  # fmt: skip
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(radians))
+    _, warnings = check_setup(Setup.load(path))
+    assert any("are they in radians?" in w for w in warnings)
+    assert not any(
+        "radians" in w
+        for w in check_setup(Setup.load(Path(__file__).parent.parent / "docs" / "room.example.json"))[1]
+    )
