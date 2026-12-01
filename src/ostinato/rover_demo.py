@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .app import Monitor
+from .breathing import Reading
 from .chest import ChestTracker
 from .decision import Action
 from .demo import Demo
@@ -79,8 +80,11 @@ class Wheels:
 class RoverDemo:
     """One run. Call `step` once per frame."""
 
-    def __init__(self, seed=1, setup=None):
-        """`setup`, from a setup file, drives that room instead of the drawn one."""
+    def __init__(self, seed=1, setup=None, quick=False):
+        """`setup`, from a setup file, drives that room instead of the drawn one. `quick`
+        draws no pictures: the mast does not shake, and the chest is never seen, so it
+        visits every view. For driving many rooms fast."""
+        self.quick = quick
         rng = np.random.default_rng(seed)
         self.scene = Demo(lying=True)
         self.monitor = Monitor(ChestTracker(self.scene))
@@ -149,7 +153,11 @@ class RoverDemo:
         self.wheels.run(self.t, DT)
         measuring = self.mission.state is State.MEASURING
         self.reading, self.shaking = None, False
-        if self.mission.state is State.SETTLING:
+        if self.quick:
+            self.frame = None
+            if measuring:
+                self.reading = Reading(None, 0.0, "chest not visible")
+        elif self.mission.state is State.SETTLING:
             # The mast swings after the stop. The real steadiness check watches the picture.
             if self.steady is None:
                 self.steady, self.stopped_at = Steadiness(), self.t
@@ -352,7 +360,13 @@ def main(argv=None):
         "--log", type=Path, help="with --setup: save the run like the rover's own, for --replay (a new file)"
     )
     parser.add_argument("--no-window", action="store_true", help="run to the end at once, without drawing")
+    parser.add_argument("--random", type=int, metavar="N", help="drive N made-up rooms at once, and count")
     args = parser.parse_args(argv)
+    if args.random:
+        from .rooms import survey
+
+        survey(args.random)
+        return
     if args.log and not args.setup:
         parser.error("--log needs --setup, so that the run can be replayed against it")
     setup = log = None
