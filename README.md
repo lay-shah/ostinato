@@ -2,7 +2,7 @@
 
 Ostinato is a planned autonomous robot that helps responders find and assess casualties in disaster areas where communication networks are down. It is designed to detect people, measure breathing from chest movement, check for a response to a spoken prompt, and report "unable to assess" when its data is not trustworthy. All processing is intended to run on the device.
 
-**Status:** a desktop app measures one person's breathing from a webcam, asks for a hand raise, and decides whether to report, wait, move, or get help. Navigation exists in [simulation](docs/SIMULATION.md), and software for a [rover](docs/ROBOT.md) is written and tested in simulation; no rover has been built. Tested mostly on synthetic signals and video; **accuracy on people has not been measured**.
+**Status:** the browser and desktop prototypes estimate one person’s breathing rate from webcam video, check for a hand raise, and indicate whether to collect more video, change views, or ask for help. Navigation exists in [simulation](docs/SIMULATION.md). Testing has focused on synthetic signals and video. **No accuracy results from trials on people have been published.**
 
 > Research prototype. Not a medical device, and not for use in real emergencies. No detected motion must never be reported as "not breathing" or "dead".
 
@@ -45,7 +45,7 @@ On a Mac, you can instead double-click `Ostinato.command` or `Ostinato Demo.comm
 
 ### Measure someone lying down
 
-Put the camera at their side, level, about 0.8 m high and 1 to 1.25 m away, with the head, shoulders, and hips in view. A hand raised toward the ceiling counts as a response. Straight overhead does not work. Run `python -m ostinato.placement` for other positions, and `python -m ostinato.trial` to record counted breaths. This has been tested on synthetic video only. The [rover](docs/ROBOT.md) measures from 1.25 m beside the chest.
+Put the camera at their side, level, about 0.8 m high and 1 to 1.25 m away, with the head, shoulders, and hips in view. A hand raised toward the ceiling counts as a response. Straight overhead does not work. Run `python -m ostinato.placement` for other positions, and `python -m ostinato.trial` to record counted breaths. This has been tested on synthetic video only. Software for a [rover](docs/ROBOT.md) that drives to a person, stops, and measures from 1.25 m beside the chest is written and tested in simulation; no rover has been built.
 
 ### Try it without a camera
 
