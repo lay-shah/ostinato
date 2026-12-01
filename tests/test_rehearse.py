@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 import pytest
-from test_robot import ROOM, Camera, Finder, setup_with  # noqa: F401 - shared with the rover's tests
+from test_robot import Camera, Finder  # shared with the rover's tests
 
 from ostinato.localize import Sighting
 from ostinato.robot import Setup
