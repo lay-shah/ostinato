@@ -710,6 +710,12 @@ def test_rehearsal_compares_the_picture_with_the_file(tmp_path):
     by_marker = {line.split(":")[0]: line for line in lines}
     assert "+0% and +0 degrees off" in by_marker["marker 2"]
     assert "+10% and +0 degrees off" in by_marker["marker 1"]
+    # 10% too far at 4.3 m is 0.43 m: shown where it seems to be.
+    assert (
+        "it appears to be at (" in by_marker["marker 1"]
+        and "the file says (-2.50, -1.40)" in by_marker["marker 1"]
+    )
+    assert "appears" not in by_marker["marker 2"]
     assert "marker 9: seen, but not in the setup file" in text
     assert "0.10 m from where the file says" in text and "rover would stop" not in text
     assert "lying: +0 degrees from the file" in text
