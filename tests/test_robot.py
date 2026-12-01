@@ -1285,3 +1285,17 @@ def test_angles_in_radians_are_noticed(tmp_path):
         "radians" in w
         for w in check_setup(Setup.load(Path(__file__).parent.parent / "docs" / "room.example.json"))[1]
     )
+
+
+def test_the_schema_matches_the_loader():
+    """docs/room.schema.json, for editors, lists exactly the entries the loader knows,
+    requires exactly the ones it requires, and the example room uses it."""
+    from ostinato.setup_file import ENTRIES
+
+    docs = Path(__file__).parent.parent / "docs"
+    schema = json.loads((docs / "room.schema.json").read_text())
+    assert set(schema["properties"]) == set(ENTRIES)
+    assert set(schema["required"]) == {k for k, needed in ENTRIES.items() if needed}
+    camera = set(schema["properties"]["camera"]["properties"])
+    assert camera == {"calibration", "fov", "pitch", "pan", "height"}
+    assert json.loads((docs / "room.example.json").read_text())["$schema"] == "room.schema.json"
