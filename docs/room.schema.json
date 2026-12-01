@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ostinato room setup",
+  "description": "A room measured for the rover, in meters and degrees. The person's chest is (0, 0); +y is a quarter turn left of +x, seen from above; angles start at +x and turn toward +y. See docs/MEASURING.md.",
+  "type": "object",
+  "required": ["track", "ticks_per_meter", "start", "person", "views", "markers"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string", "description": "This schema, for editors."},
+    "track": {"type": "number", "minimum": 0.1, "maximum": 1, "description": "Meters between the wheels."},
+    "ticks_per_meter": {"type": "number", "exclusiveMinimum": 0, "description": "Encoder counts per meter, from python -m ostinato.bench --measure."},
+    "start": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "[x, y, heading]: where the rover is put down, and the way its front faces."},
+    "person": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3, "description": "[x, y, head]: the middle of the chest, and the direction from it to the head. [x, y] for someone sitting or standing."},
+    "views": {
+      "oneOf": [
+        {"type": "array", "items": {"type": "number"}, "minItems": 1},
+        {"const": "auto"}
+      ],
+      "description": "Directions from the chest to measure from, in order, or \"auto\" to use the ones the check suggests."
+    },
+    "markers": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 3},
+      "description": "{\"1\": [x, y, facing], ...}: each printed marker, and the way its printed side faces."
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "calibration": {"type": "string", "description": "From python -m ostinato.calibrate, beside this file."},
+        "fov": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 170, "description": "Degrees across, without a calibration."},
+        "pitch": {"type": "number", "minimum": -60, "maximum": 60, "description": "Degrees the camera looks down."},
+        "pan": {"type": "number", "description": "Degrees left of the rover's front that the camera points: 90 left, -90 right."},
+        "height": {"type": "number", "minimum": 0.2, "maximum": 2, "description": "The lens's height above the floor, in meters."}
+      }
+    },
+    "obstacles": {
+      "type": "array",
+      "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+      "description": "[[x, y, radius], ...]: known furniture, as circles big enough to cover it."
+    },
+    "battery_low": {"type": "number", "minimum": 3, "maximum": 50, "description": "Volts below which the rover holds its wheels."}
+  }
+}

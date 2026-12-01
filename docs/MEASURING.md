@@ -1,6 +1,6 @@
 # Measuring a room for the rover
 
-The rover drives on a setup file that a person measures with a tape: where the person is and which way they lie, where the markers are and which way they face, the furniture, where the rover starts, and the viewpoints. This page says how to measure those so the signs come out right. Start from [room.example.json](room.example.json) and change its numbers.
+The rover drives on a setup file that a person measures with a tape: where the person is and which way they lie, where the markers are and which way they face, the furniture, where the rover starts, and the viewpoints. This page says how to measure those so the signs come out right. Start from [room.example.json](room.example.json) and change its numbers. Its first line points editors such as VS Code at [room.schema.json](room.schema.json), so they suggest the entries and flag mistakes as you type; keep that line, with the path to the schema from where your file is.
 
 ## The two directions everything uses
 

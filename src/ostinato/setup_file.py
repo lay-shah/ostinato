@@ -52,6 +52,7 @@ ROOM_SIZE = 30.0  # m: anything further from the person is almost surely a typo 
 ENTRIES = {
     "track": True, "ticks_per_meter": True, "start": True, "person": True, "views": True,
     "markers": True, "camera": False, "obstacles": False, "battery_low": False,
+    "$schema": False,  # docs/room.schema.json, for editors
 }  # fmt: skip
 
 
