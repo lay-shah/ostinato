@@ -13,6 +13,7 @@ from ostinato.breathing import Reading
 from ostinato.localize import Sighting
 from ostinato.motors import seal
 from ostinato.robot import LOOKS, Robot, Setup, check_setup, main
+from ostinato.rooms import random_room
 from ostinato.rover import KEEP_OUT, STOP, Drive, Pose, SimulatedBase, State, clearance, wrap
 
 ROOM = {
@@ -772,32 +773,6 @@ def test_a_camera_on_the_right_works_too(board_program, tmp_path):
     )
     measured = [view for _, state, view in robot.mission.log if state == "measuring"]
     assert measured == [0, 1] and robot.person_problem is None and nearest > KEEP_OUT
-
-
-def random_room(rng):
-    """A made-up room: a person lying any way (or no head direction), markers on the walls
-    of a 7 m room facing in, up to four pieces of furniture, the camera on either side."""
-    walls = {}
-    for n in range(1, int(rng.integers(4, 9))):
-        a = rng.uniform(-math.pi, math.pi)
-        walls[str(n)] = [
-            round(3.5 * math.cos(a), 2),
-            round(3.5 * math.sin(a), 2),
-            round((math.degrees(a) + 180) % 360, 1),
-        ]
-    obstacles = []
-    for _ in range(int(rng.integers(0, 5))):
-        a, r = rng.uniform(-math.pi, math.pi), rng.uniform(2.0, 3.2)
-        obstacles.append(
-            [round(r * math.cos(a), 2), round(r * math.sin(a), 2), round(float(rng.uniform(0.15, 0.4)), 2)]
-        )
-    a = rng.uniform(-math.pi, math.pi)
-    start = [round(2.7 * math.cos(a), 2), round(2.7 * math.sin(a), 2), round(math.degrees(a) + 180, 1)]
-    head = round(float(rng.uniform(0, 360)), 1)
-    person = [0, 0, head] if rng.random() < 0.8 else [0, 0]
-    camera = {"fov": 70, "pitch": 20, "height": 0.8, "pan": float(rng.choice([90, -90]))}
-    return {"track": 0.27, "ticks_per_meter": 2000, "start": start, "person": person, "views": "auto",
-            "markers": walls, "obstacles": obstacles, "camera": camera, "battery_low": 10.5}  # fmt: skip
 
 
 def test_random_rooms_the_check_accepts_are_driven_safely(board_program, tmp_path):

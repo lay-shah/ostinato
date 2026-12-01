@@ -157,3 +157,15 @@ def test_a_simulated_run_can_be_logged_and_replayed(tmp_path, capsys):
         rover_demo.main(["--log", str(tmp_path / "other.jsonl")])  # needs --setup
     with pytest.raises(SystemExit):
         rover_demo.main(["--setup", example, "--log", str(log), "--no-window"])  # never overwrites
+
+
+def test_driving_made_up_rooms(capsys):
+    from ostinato.rooms import random_room, survey
+
+    room = random_room(np.random.default_rng(1))
+    assert room["views"] == "auto" and set(room) >= {"start", "person", "markers", "camera"}
+    tally = survey(6, seed=7)
+    assert sum(tally.values()) == 6 and tally["unsafe"] == 0
+    assert "6 rooms:" in capsys.readouterr().out
+    rover_demo.main(["--random", "2"])
+    assert "2 rooms:" in capsys.readouterr().out
