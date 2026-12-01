@@ -315,7 +315,7 @@ def test_command_needs_a_setup_and_port(tmp_path):
 
 def test_without_markers_it_looks_once_then_stops(board_program, tmp_path):
     path = tmp_path / "room.json"
-    path.write_text(json.dumps({**ROOM, "markers": {"9": [40, 40]}}))
+    path.write_text(json.dumps({**ROOM, "markers": {"9": [20, 20]}}))
     for seed in range(3):
         robot, nearest, _ = drive(board_program, Setup.load(path), seed, seconds=120)
         assert robot.mission.state is State.DONE and "a person must check" in robot.mission.outcome
@@ -1111,7 +1111,7 @@ def test_suggested_views_suit_the_room(tmp_path):
         errors, warnings = check_setup(Setup.load(path))
         assert errors == [] and not any("beyond the head" in w or "beyond the feet" in w for w in warnings)
     # No markers anywhere useful: nothing to suggest.
-    path.write_text(json.dumps({**example, "markers": {"1": [40, 40]}}))
+    path.write_text(json.dumps({**example, "markers": {"1": [20, 20]}}))
     assert suggest_views(Setup.load(path)) == []
 
 
@@ -1126,7 +1126,7 @@ def test_views_auto_uses_the_suggested_views(tmp_path, capsys):
     assert check_setup(setup)[0] == []
     main(["--setup", str(path), "--check"])
     assert 'Views chosen for this room ("auto"): 0, 180' in capsys.readouterr().out
-    path.write_text(json.dumps({**example, "views": "auto", "markers": {"1": [40, 40]}}))
+    path.write_text(json.dumps({**example, "views": "auto", "markers": {"1": [20, 20]}}))
     with pytest.raises(ValueError, match="no viewpoint sees a marker"):
         Setup.load(path)
     path.write_text(json.dumps({**example, "views": "somewhere"}))
@@ -1258,6 +1258,7 @@ def test_random_rooms_the_check_accepts_are_driven_safely(board_program, tmp_pat
         ({"camera": {"fov": 70, "height": "0.8m"}}, "a number could not be read"),
         ({"marker": {"1": [0, 3]}}, 'unknown entry "marker"; did you mean "markers"?'),
         ({"obstacle": [[1, 2, 0.3]]}, 'unknown entry "obstacle"; did you mean "obstacles"?'),
+        ({"markers": {"1": [0, 3000], "2": [3000, 0]}}, "are these numbers in millimeters?"),
     ],
 )
 def test_setup_file_mistakes_are_named_plainly(tmp_path, change, words):
