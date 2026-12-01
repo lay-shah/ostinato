@@ -254,6 +254,11 @@ class Robot:
             "outcome": self.mission.outcome,
         }
 
+    def remote_status(self):
+        """The status, for the operator's remote, after where it thinks it is."""
+        p, (place, _) = self.localizer.pose, self.localizer.uncertainty
+        return f"@{p.x:.2f} {p.y:.2f} {p.heading:.2f} {place:.2f};{self.status()}"
+
     def status(self):
         place, _ = self.localizer.uncertainty
         if self.person_problem or self.battery_problem:
@@ -574,7 +579,7 @@ def main(argv=None):
                 axis = (tuple(points[:2].mean(axis=0)), tuple(points[2:].mean(axis=0)))
             link = True
             if listener:
-                listener.poll(t, robot.guard, robot.status())  # tells the guard itself
+                listener.poll(t, robot.guard, robot.remote_status())  # tells the guard itself
                 link = False
             robot.step(
                 t,

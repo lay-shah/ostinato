@@ -120,3 +120,55 @@ def test_key_files(tmp_path):
     remote.main(["--make-key", str(tmp_path / "other.txt")])
     with pytest.raises(SystemExit):
         remote.main(["--robot", "127.0.0.1"])
+
+
+def test_the_remote_learns_where_the_rover_thinks_it_is(pair):
+    listener, r = pair
+    guard, t = Guard(), 0.0
+    for _ in range(3):
+        r.step(t)
+        t += 0.1
+        time.sleep(0.01)
+        listener.poll(t, guard, "@1.20 -0.50 3.14 0.06;driving; ok")
+        time.sleep(0.01)
+    r.step(t)
+    assert r.pose == (1.2, -0.5, 3.14, 0.06) and r.status == "driving; ok"
+
+
+def test_split_pose():
+    from ostinato.remote import split_pose
+
+    assert split_pose("@1 2 3 0.1;rest") == ((1.0, 2.0, 3.0, 0.1), "rest")
+    for plain in ("no answer yet", "@1 2;rest", "@a b c d;rest", "@1 2 3 nan;rest", "@1 2 3 4"):
+        assert split_pose(plain) == (None, plain)
+
+
+def test_the_map_shows_the_rover(tmp_path):
+    from pathlib import Path
+
+    from ostinato.remote import map_view
+    from ostinato.setup_file import Setup
+
+    setup = Setup.load(Path(__file__).parent.parent / "docs" / "room.example.json")
+    empty, there = map_view(setup, None), map_view(setup, (2.4, 0.3, 3.14, 0.05))
+    assert empty.shape == there.shape and empty.shape[1] == 420
+    assert (there != empty).any()
+    green = (there == (120, 210, 120)).all(axis=2)
+    assert green.any() and not (empty == (120, 210, 120)).all(axis=2).any()
+
+
+def test_the_rover_tells_the_remote_where_it_is(tmp_path):
+    from ostinato.remote import split_pose
+    from ostinato.robot import Robot, Setup
+
+    setup = Setup.load(__import__("pathlib").Path(__file__).parent.parent / "docs" / "room.example.json")
+
+    class Quiet:
+        def write(self, data):
+            pass
+
+        def read(self):
+            return b""
+
+    pose, rest = split_pose(Robot(setup, Quiet()).remote_status())
+    assert pose[:2] == (2.4, 0.3) and rest.startswith("driving")
