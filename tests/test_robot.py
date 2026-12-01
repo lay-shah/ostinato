@@ -961,7 +961,7 @@ def test_run_log(program, tmp_path, capsys):
     assert "Map of the run saved" in capsys.readouterr().out
     drawn = Image.open(picture).convert("RGB")
     plain = room_map.draw(Setup.load(tmp_path / "room.json"))
-    assert drawn.size == plain.size and drawn.tobytes() != plain.tobytes()  # the run is on it
+    assert drawn.width == plain.width and drawn.height > plain.height  # the run, and a key to it
     # A log is never overwritten.
     with pytest.raises(SystemExit):
         program(Camera(5), extra=["--log", str(log)])
