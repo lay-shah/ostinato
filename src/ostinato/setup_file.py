@@ -48,6 +48,7 @@ from .calibrate import Calibration
 from .localize import MARKER, Camera
 from .rover import CLEAR, KEEP_OUT, RING, TRAVEL, Body, Pose, backwards, clearance, plan, wrap
 
+ROOM_SIZE = 30.0  # m: anything further from the person is almost surely a typo or millimeters
 ENTRIES = {
     "track": True, "ticks_per_meter": True, "start": True, "person": True, "views": True,
     "markers": True, "camera": False, "obstacles": False, "battery_low": False,
@@ -154,6 +155,12 @@ class Setup:
         numbers += [v for p in setup.markers.values() for v in p] + list(setup.facings.values())
         if not all(math.isfinite(v) for v in numbers):
             raise ValueError("setup file: every number must be finite")
+        places = [(setup.start.x, setup.start.y), *setup.markers.values(), *[o[:2] for o in setup.obstacles]]
+        if any(math.dist(p, setup.person) > ROOM_SIZE for p in places):
+            raise ValueError(
+                f"setup file: something is over {ROOM_SIZE} m from the person: are these numbers in "
+                "millimeters? They must be in meters"
+            )
         if not (0.1 <= setup.track <= 1 and setup.ticks_per_meter > 0 and len(setup.person) == 2):
             raise ValueError("setup file: check track, ticks_per_meter, and person")
         if not setup.views or not setup.markers or any(n not in (2, 3) for n in sizes):
