@@ -49,6 +49,12 @@ def draw(setup, problems=(), notes=(), run=()):
         for text, color in [(f"Problem: {p}", AMBER) for p in problems] + [(f"Note: {n}", DIM) for n in notes]
         for part in textwrap.wrap(text, chars, subsequent_indent="  ")
     ]
+    if run:
+        key = (
+            "The run: white, the way it went by its own estimate; circles, how unsure it was "
+            "(red: too unsure to drive); green dots, where it measured; orange crosses, where it was held."
+        )
+        lines = [(part, INK) for part in textwrap.wrap(key, chars, subsequent_indent="  ")] + lines
     image = Image.new("RGB", (width, height + 70 + 26 * len(lines)), BG)
     d = ImageDraw.Draw(image)
 
@@ -151,8 +157,20 @@ def draw(setup, problems=(), notes=(), run=()):
         d.text((mx, my), str(n), font=font(13), fill=BG, anchor="mm")
 
     if run:
-        # Where it went, by its own estimate; a dot where it measured, a cross where it stopped.
+        # Where it went, by its own estimate; a dot where it measured, a cross where it stopped,
+        # and every 5 s a circle as wide as it was unsure (two standard deviations), red when
+        # too unsure to drive.
         d.line([at(r["x"], r["y"]) for r in run], fill=INK, width=2)
+        last = None
+        for r in run:
+            if "within" in r and (last is None or r["t"] - last >= 5.0):
+                last = r["t"]
+                x, y = at(r["x"], r["y"])
+                radius = max(2.0, 2 * r["within"] * scale)
+                unsure = not r.get("good", True)
+                d.ellipse(
+                    (x - radius, y - radius, x + radius, y + radius), outline=RED if unsure else DIM, width=1
+                )
         for r in run:
             x, y = at(r["x"], r["y"])
             if r.get("state") == "measuring":
