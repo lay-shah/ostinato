@@ -184,3 +184,33 @@ def test_measures_counts_per_meter():
     assert (left, right) == (pytest.approx(2000, abs=2), pytest.approx(1990, abs=2))
     assert not any("differ" in s for s in said)
     assert math.isfinite(left)
+
+
+@pytest.mark.parametrize("fault", [{}, {"no_watchdog": True}])
+def test_the_bench_command(monkeypatch, fault):
+    from ostinato import bench as command
+
+    board, said = FakeBoard(**fault), []
+    board.closed = False
+    board.close = lambda: setattr(board, "closed", True)
+    monkeypatch.setattr(command, "SerialPort", lambda name: board)
+    monkeypatch.setattr(command, "Bench", lambda port, track: bench(port, said=said))
+    if fault:
+        with pytest.raises(SystemExit) as stopped:
+            command.main(["--port", "/dev/fake"])
+        assert stopped.value.code == 1
+    else:
+        command.main(["--port", "/dev/fake"])
+        assert said[-1] == "All checks passed."
+    assert board.closed  # the port is let go either way
+
+
+def test_the_bench_command_without_pyserial(monkeypatch, capsys):
+    import sys
+
+    from ostinato import bench as command
+
+    monkeypatch.setitem(sys.modules, "serial", None)  # as if not installed
+    with pytest.raises(SystemExit) as stopped:
+        command.main(["--port", "/dev/fake"])
+    assert stopped.value.code == 1 and "pip install pyserial" in capsys.readouterr().err

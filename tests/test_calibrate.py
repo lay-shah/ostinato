@@ -134,3 +134,69 @@ def test_printed_board(tmp_path):
     assert (tmp_path / "board.pdf").read_bytes().startswith(b"%PDF")
     with pytest.raises(SystemExit):
         calibrate.main(["--output", str(tmp_path / "x.json")])
+
+
+@pytest.fixture(scope="module")
+def pictures():
+    """What the camera shows: a bare wall, then the board in each pose, as BGR."""
+    wall = np.full((SIZE[1], SIZE[0]), 170, np.uint8)
+    return [cv2.cvtColor(g, cv2.COLOR_GRAY2BGR) for g in [wall] + [view(r, p) for r, p in poses()]]
+
+
+def run_capture(monkeypatch, pictures, keys, argv):
+    """Runs the command on a fake camera, pressing `keys` in turn, one a picture."""
+    from ostinato import app
+
+    shown, pressed = iter(pictures), iter(keys)
+
+    class Camera:
+        released = False
+
+        def set(self, prop, value):
+            return True
+
+        def read(self):
+            picture = next(shown, None)
+            return picture is not None, picture
+
+        def release(self):
+            Camera.released = True
+
+    monkeypatch.setattr(app, "open_camera", lambda n: Camera())
+    monkeypatch.setattr(cv2, "imshow", lambda title, picture: None)
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: next(pressed))
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    calibrate.main(argv)
+    return Camera
+
+
+def test_the_calibration_command_takes_pictures_and_saves(monkeypatch, pictures, tmp_path, capsys):
+    out = tmp_path / "camera.json"
+    # Space on every picture, though the bare wall has no board to take; then C.
+    keys = [ord(" ")] * len(pictures) + [ord("c")]
+    camera = run_capture(
+        monkeypatch,
+        pictures + pictures[-1:],
+        keys,
+        ["--square", str(calibrate.SQUARE * 1000), "--output", str(out)],
+    )
+    assert camera.released and "Saved" in capsys.readouterr().out
+    saved = Calibration.load(out)
+    assert saved.views == len(pictures) - 1  # not the wall
+    assert saved.focal == pytest.approx((K[0, 0], K[1, 1]), rel=0.02)
+
+
+def test_the_calibration_command_stops_without_saving(monkeypatch, pictures, tmp_path, capsys):
+    out = tmp_path / "camera.json"
+    argv = ["--square", str(calibrate.SQUARE * 1000), "--output", str(out)]
+    with pytest.raises(SystemExit):
+        run_capture(monkeypatch, pictures, [ord(" "), ord("q")], argv)
+    assert "Nothing saved" in capsys.readouterr().err and not out.exists()
+    # The camera running out says so.
+    with pytest.raises(SystemExit):
+        run_capture(monkeypatch, pictures[:2], [-1] * 5, argv)
+    assert "the camera stopped" in capsys.readouterr().err and not out.exists()
+    # Too few pictures says what to do.
+    with pytest.raises(SystemExit):
+        run_capture(monkeypatch, pictures[:3], [ord(" "), ord(" "), ord("c")], argv)
+    assert "take at least" in capsys.readouterr().err
