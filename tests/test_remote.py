@@ -1,5 +1,6 @@
 import socket
 import time
+from pathlib import Path
 
 import pytest
 
@@ -172,3 +173,42 @@ def test_the_rover_tells_the_remote_where_it_is(tmp_path):
 
     pose, rest = split_pose(Robot(setup, Quiet()).remote_status())
     assert pose[:2] == (2.4, 0.3) and rest.startswith("driving")
+
+
+@pytest.mark.parametrize("leave", ["q", "close", "ctrl-c"])
+def test_the_remote_window_sends_go_and_always_stop_on_leaving(tmp_path, monkeypatch, leave):
+    import cv2
+
+    sent = []
+
+    class Recording(Remote):
+        def step(self, now):
+            sent.append(self.go)
+            super().step(now)
+
+    keys = iter([ord("g"), -1, ord(" "), ord("g"), -1])
+    visible = [1.0]
+
+    def wait_key(ms):
+        try:
+            return next(keys)
+        except StopIteration:
+            if leave == "ctrl-c":
+                raise KeyboardInterrupt from None
+            if leave == "close":
+                visible[0] = 0.0
+                return -1
+            return ord("q")
+
+    monkeypatch.setattr(remote, "Remote", Recording)
+    monkeypatch.setattr(cv2, "imshow", lambda title, screen: None)
+    monkeypatch.setattr(cv2, "waitKey", wait_key)
+    monkeypatch.setattr(cv2, "getWindowProperty", lambda title, prop: visible[0])
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    key = make_key(tmp_path / "remote.key")
+    room = tmp_path / "room.json"
+    room.write_text((Path(__file__).parents[1] / "docs" / "room.example.json").read_text())
+    remote.main(["--robot", "127.0.0.1", "--key", str(key), "--setup", str(room)])
+    # g sends go, space stops it, g again; then, however the operator leaves, three stops.
+    assert sent[:5] == [False, True, True, False, True]
+    assert True in sent[5:-3] and sent[-3:] == [False, False, False]

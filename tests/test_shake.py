@@ -79,7 +79,9 @@ def scene(rng, width=1280, height=720):
 
 def shifted(picture, x, y, rng, grain=3):
     m = np.float32([[1, 0, x], [0, 1, y]])
-    moved = cv2.warpAffine(picture, m, picture.shape[::-1], flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+    moved = cv2.warpAffine(
+        picture, m, picture.shape[::-1], flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT
+    )
     return np.clip(moved + rng.normal(0, grain, moved.shape), 0, 255).astype(np.uint8)
 
 
@@ -106,3 +108,72 @@ def test_steadiness_cannot_tell_on_a_blank_wall():
     steady, blank = Steadiness(), np.full((720, 1280), 90, np.uint8)
     steady.update(0.0, blank)
     assert steady.update(0.1, blank) is None
+
+
+class FakeCamera:
+    """A camera on a mast that is pushed 1 s into each recording and settles with a
+    0.3 s decay, on a clock that moves 1/30 s a picture."""
+
+    def __init__(self, clock, opened=True, frames=None):
+        self.clock, self.opened, self.left = clock, opened, frames
+        self.rng = np.random.default_rng(0)
+        self.picture, self.t0 = scene(self.rng), None
+
+    def isOpened(self):
+        return self.opened
+
+    def set(self, prop, value):
+        return True
+
+    def read(self):
+        if self.left is not None:
+            self.left -= 1
+            if self.left < 0:
+                return False, None
+        self.clock[0] += 1 / 30
+        if self.t0 is None:
+            self.t0 = self.clock[0] + 20 / 30  # recording starts after 20 to settle exposure
+        s = self.clock[0] - self.t0 - 1.0
+        x = 0.0 if s < 0 else 20 * math.exp(-s / 0.3) * math.cos(2 * math.pi * 4 * s)
+        gray = shifted(self.picture, x, 0.3 * x, self.rng)
+        return True, cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+
+    def release(self):
+        pass
+
+
+def test_the_shake_command_measures_each_push(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from ostinato import shake
+
+    clock = [0.0]
+    monkeypatch.setattr(shake, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(cv2, "VideoCapture", lambda camera: FakeCamera(clock))
+    shake.main(["--times", "2"])
+    out = capsys.readouterr().out
+    assert out.count("Push the robot and stop it now") == 2
+    expected = 0.3 * math.log(20 * math.hypot(1, 0.3) / STEADY)
+    settled = [float(line.split()[1]) for line in out.splitlines() if line.startswith("Steady")]
+    assert len(settled) == 2 and all(abs(s - expected) < 0.3 for s in settled)
+    assert "Within the" in out and "Slowest:" in out
+
+
+@pytest.mark.parametrize(
+    "camera, message",
+    [
+        ({"opened": False}, "the camera did not open"),
+        ({"frames": 40}, "the camera stopped"),
+    ],
+)
+def test_the_shake_command_explains_a_camera_problem(monkeypatch, capsys, camera, message):
+    from types import SimpleNamespace
+
+    from ostinato import shake
+
+    clock = [0.0]
+    monkeypatch.setattr(shake, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(cv2, "VideoCapture", lambda n: FakeCamera(clock, **camera))
+    with pytest.raises(SystemExit) as stopped:
+        shake.main(["--times", "1"])
+    assert stopped.value.code == 1 and message in capsys.readouterr().err
