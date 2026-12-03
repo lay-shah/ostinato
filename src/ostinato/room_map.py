@@ -11,7 +11,7 @@ import textwrap
 from PIL import Image, ImageDraw
 
 from .rover import KEEP_OUT, RING, TRAVEL, backwards, plan
-from .setup_file import BLIND
+from .setup_file import BLIND, visible_markers
 from .ui import AMBER, BG, BLUE, CARD, DIM, GREEN, INK, LINE, font
 
 SIZE = 900  # px, the map's width
@@ -92,8 +92,6 @@ def draw(setup, problems=(), notes=(), run=()):
 
     # The planned way round, from the start through each view: red where the camera,
     # facing as the rover will, reads no marker.
-    from .setup_file import visible_markers
-
     pan = math.radians(setup.camera.pan)
     where, points = setup.start, [(setup.start.x, setup.start.y)]
     for bearing in setup.views:
@@ -123,8 +121,6 @@ def draw(setup, problems=(), notes=(), run=()):
         i = j
 
     # Each view, with what its camera takes in, and a line to each marker it can read.
-    from .setup_file import visible_markers
-
     half = math.radians(setup.camera.fov) / 2
     for i, bearing in enumerate(setup.views, 1):
         x, y = setup.body.around(bearing, RING)
