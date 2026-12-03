@@ -73,6 +73,21 @@ def score(counted, true, seconds=SECONDS):
     return f"You counted {counted}; there were {true}. {abs(off)} {'more' if off > 0 else 'fewer'}, {per_minute:.0f} breaths/min off: {verdict}."
 
 
+def habit(errors):
+    """A hint when every count was off the same way, which practice can fix, or None."""
+    if len(errors) < 2 or not all(errors) or len({e > 0 for e in errors}) > 1:
+        return None
+    if errors[0] > 0:
+        return (
+            "You counted more than there were every time. Count a breath only when the chest "
+            "has risen and fallen again, and not one already under way when the time starts."
+        )
+    return (
+        "You counted fewer than there were every time. Count each rise, even a small or "
+        "quick one, and keep counting right up to the end."
+    )
+
+
 def run(rounds=3, show=None, ask=input, say=print, rng=None):
     """Some rounds of counting. `show(picture)` draws a frame and returns False to stop;
     returns the counts' errors, in breaths."""
@@ -94,4 +109,6 @@ def run(rounds=3, show=None, ask=input, say=print, rng=None):
         say(score(int(answer), len(peaks)))
     within = sum(abs(e) <= 1 for e in errors)
     say(f"Within one breath in {within} of {len(errors)} rounds.")
+    if hint := habit(errors):
+        say(hint)
     return errors

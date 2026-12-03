@@ -35,9 +35,20 @@ def test_rounds_of_counting():
                           rng=np.random.default_rng(3))  # fmt: skip
     assert len(errors) == 2 and len(shown) == 2 * practice.SECONDS * practice.FPS
     assert "Type the number of breaths you counted." in said
-    assert said[-1].startswith("Within one breath in")
+    assert any(s.startswith("Within one breath in") for s in said[-2:])
     # Stopping the window stops the practice.
     assert practice.run(rounds=2, show=lambda p: False, ask=lambda q: "", say=said.append) == []
+
+
+def test_a_habit_of_over_or_under_counting_is_pointed_out():
+    assert "more than there were" in practice.habit([1, 2, 1])
+    assert "fewer than there were" in practice.habit([-1, -1])
+    assert practice.habit([1, -1, 2]) is None  # off both ways: no habit
+    assert practice.habit([1, 0, 1]) is None  # one exact round
+    assert practice.habit([2]) is None  # one round is too few to tell
+    said, answers = [], iter(["", "50", "", "50"])
+    practice.run(rounds=2, ask=lambda q: next(answers), say=said.append, rng=np.random.default_rng(1))
+    assert "more than there were" in said[-1]
 
 
 def test_trial_command_runs_practice(monkeypatch):
