@@ -19,6 +19,7 @@ MAX_ACCEL = 0.5  # m/s^2, speeding up; stopping is immediate
 MAX_TURN_ACCEL = 2.0  # rad/s^2
 QUIET = 0.5  # seconds without news of the link, a sensor, or a command before stopping
 OBSTACLE = 0.6  # m, stop driving toward anything closer
+CONE = 0.6  # rad either side of straight ahead, or behind, that a distance sensor sees
 KEEP_OUT = 1.0  # m from the person's body, measured to the rover's center
 RING = 1.25  # m from the body to each viewpoint
 # m from the body while going round. The guard keeps KEEP_OUT plus twice the position's
@@ -258,14 +259,43 @@ def clearance(points, obstacles):
 DETOURS = (1.8, 1.35)
 
 
+def in_the_way(points, obstacles, margin=0.1):
+    """Whether, driving along `points` and facing the way it goes, a known obstacle would
+    come inside a distance sensor's cone nearer than OBSTACLE (and `margin`, for the turn
+    at each corner), so that the guard stops it. Backwards, the rear sensor looks the
+    way it goes, so the same holds."""
+    for (x0, y0), (x1, y1) in itertools.pairwise(points):
+        length = math.dist((x0, y0), (x1, y1))
+        if length < 1e-6:
+            continue
+        heading = math.atan2(y1 - y0, x1 - x0)
+        steps = max(1, math.ceil(length / 0.05))
+        for k in range(steps + 1):
+            x, y = x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps
+            for ox, oy, radius in obstacles:
+                ahead = abs(wrap(math.atan2(oy - y, ox - x) - heading)) < CONE
+                if ahead and math.hypot(ox - x, oy - y) - radius < OBSTACLE + margin:
+                    return True
+    return False
+
+
+def passes(points, obstacles, sensors=True):
+    """Whether a way keeps CLEAR of known obstacles, and with `sensors`, also out of
+    the distance sensors' way, so the rover need not stop for them."""
+    if not obstacles:
+        return True
+    return clearance(points, obstacles) >= CLEAR and not (sensors and in_the_way(points, obstacles))
+
+
 def other_way(pose, person, bearing, obstacles=()):
     """The long way round to the viewpoint at `bearing`, a little wider or nearer if it
     must be, clear of known obstacles. None if there is no such way."""
     here = [(pose.x, pose.y)]
-    for travel in (TRAVEL, *DETOURS):
-        path = ring_path(pose, person, bearing, long_way=True, travel=travel)
-        if not obstacles or clearance(here + path, obstacles) >= CLEAR:
-            return path
+    for sensors in (True, False):
+        for travel in (TRAVEL, *DETOURS):
+            path = ring_path(pose, person, bearing, long_way=True, travel=travel)
+            if passes(here + path, obstacles, sensors):
+                return path
     return None
 
 
@@ -274,11 +304,14 @@ def plan(pose, person, bearing, obstacles=(), detail=False):
     known obstacle and the long way does not; then the same a little wider or nearer.
     Returns (points, long_way), and with `detail`, the distance from the body as well."""
     here = [(pose.x, pose.y)]
-    for travel in (TRAVEL, *DETOURS):
-        for long_way in (False, True):
-            path = ring_path(pose, person, bearing, long_way, travel)
-            if not obstacles or clearance(here + path, obstacles) >= CLEAR:
-                return (path, long_way, travel) if detail else (path, long_way)
+    # Best clear of the distance sensors' way too; failing that, clear of the furniture,
+    # though the sensors may stop it beside some.
+    for sensors in (True, False):
+        for travel in (TRAVEL, *DETOURS):
+            for long_way in (False, True):
+                path = ring_path(pose, person, bearing, long_way, travel)
+                if passes(here + path, obstacles, sensors):
+                    return (path, long_way, travel) if detail else (path, long_way)
     short = ring_path(pose, person, bearing)
     long = ring_path(pose, person, bearing, long_way=True)
     best = (
@@ -474,9 +507,9 @@ class SimulatedBase:
             dx, dy = ox - self.pose.x, oy - self.pose.y
             angle = wrap(math.atan2(dy, dx) - self.pose.heading)
             distance = math.hypot(dx, dy) - radius
-            if abs(angle) < 0.6:
+            if abs(angle) < CONE:
                 found[0] = min(found[0], distance)
-            elif abs(angle) > math.pi - 0.6:
+            elif abs(angle) > math.pi - CONE:
                 found[1] = min(found[1], distance)
         return found
 

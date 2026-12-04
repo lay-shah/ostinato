@@ -46,7 +46,7 @@ from pathlib import Path
 
 from .calibrate import Calibration
 from .localize import MARKER, Camera
-from .rover import CLEAR, KEEP_OUT, RING, TRAVEL, Body, Pose, backwards, clearance, plan, wrap
+from .rover import CLEAR, KEEP_OUT, RING, TRAVEL, Body, Pose, backwards, clearance, in_the_way, plan, wrap
 
 ROOM_SIZE = 30.0  # m: anything further from the person is almost surely a typo or millimeters
 ENTRIES = {
@@ -188,6 +188,7 @@ class Setup:
 
 
 BLIND = 1.0  # m driven with no marker in view, after which the position may grow too unsure
+SENSOR_STOP = 2.0  # m of blind driving that a way the distance sensors may stop on costs, choosing views
 MIN_PIXELS = 30  # a marker smaller than this in the picture is often missed
 # A marker turned away from the camera is read less far. From `python -m ostinato.marker_range`
 # with a 2 px blur: past TURNED, reliably only to TURNED_RANGE; past TURNED_AWAY, barely.
@@ -326,6 +327,11 @@ def check_setup(setup):
             listed = ", ".join(map(str, on_way))
             errors.append(f"marker{'s' if len(on_way) > 1 else ''} {listed} on the way to view {i}; move it")
         way = "the long way" if long_way else "the short way"
+        if clearance(route, setup.obstacles) >= CLEAR and in_the_way(route, setup.obstacles):
+            warnings.append(
+                f"the way to view {i} heads close enough to furniture that the distance sensors may "
+                "stop the rover; moving the furniture or the view would help"
+            )
         if clearance(route, setup.obstacles) < CLEAR:
             errors.append(f"the way to view {i} passes an obstacle whichever way round it goes")
         elif travel != TRAVEL:
@@ -399,6 +405,8 @@ def suggest_views(setup, count=2):
             route = [(where.x, where.y), *path]
             if clearance(route, setup.obstacles) < CLEAR:
                 return None
+            if in_the_way(route, setup.obstacles):
+                excess += SENSOR_STOP
             seen = lambda x, y, facing: visible_markers(setup, x, y, facing)
             excess += max(0.0, longest_blind(route[:-1], seen, pan, center=setup.person) - BLIND)
             where = Pose(*path[-1], 0.0)

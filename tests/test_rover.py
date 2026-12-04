@@ -350,3 +350,26 @@ def test_the_other_way_goes_wider_or_nearer_round_known_furniture():
     path = rover.other_way(Pose(0.3, 2.2, 0.0), rover.Body((0.0, 0.0)), 0.0, [table])
     assert path is not None
     assert rover.clearance([(0.3, 2.2), *path], [table]) >= rover.CLEAR
+
+
+def test_a_way_is_in_the_sensors_way_when_furniture_comes_near_ahead():
+    table = [(1.0, 0.0, 0.3)]
+    assert rover.in_the_way([(0.0, 0.0), (0.5, 0.0)], table)  # straight at it
+    assert not rover.in_the_way([(0.0, -0.8), (2.0, -0.8)], table)  # passing 0.5 m beside
+    assert not rover.in_the_way([(0.0, 0.0), (-1.0, 0.0)], table)  # driving away
+    # Going round a curve, the table outside it is ahead on the way though never near.
+    curve = [(1.5 * math.cos(a), 1.5 * math.sin(a)) for a in np.linspace(-1.2, 0.0, 10)]
+    outside = [(1.82, 0.56, 0.2)]  # beyond the curve's end, where it heads
+    assert rover.clearance(curve, outside) >= rover.CLEAR and rover.in_the_way(curve, outside)
+
+
+def test_the_planner_keeps_out_of_the_sensors_way_when_it_can():
+    # A table just outside the usual line round, where the rover heads toward it as it
+    # leaves the start; the other way round is clear.
+    table = [(1.07, -1.86, 0.2)]
+    start = Pose(0.0, -2.0, 0.0)
+    short = rover.ring_path(start, rover.Body((0.0, 0.0)), 0.6)
+    assert rover.clearance([(0.0, -2.0), *short], table) >= rover.CLEAR
+    assert rover.in_the_way([(0.0, -2.0), *short], table)
+    path, long_way = rover.plan(start, rover.Body((0.0, 0.0)), 0.6, table)
+    assert long_way and not rover.in_the_way([(0.0, -2.0), *path], table)
