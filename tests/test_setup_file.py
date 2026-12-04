@@ -338,3 +338,21 @@ def test_the_schema_matches_the_loader():
     camera = set(schema["properties"]["camera"]["properties"])
     assert camera == {"calibration", "fov", "pitch", "pan", "height"}
     assert json.loads((docs / "room.example.json").read_text())["$schema"] == "room.schema.json"
+
+
+def test_warns_when_the_distance_sensors_may_stop_it_beside_furniture(tmp_path):
+    # A made-up room: going on from view 1, the rover heads toward a table it passes
+    # clear of, but near enough ahead that its front sensor would stop it.
+    room = {"track": 0.27, "ticks_per_meter": 2000, "start": [-0.94, 2.53, 290.4], "person": [0, 0],
+            "views": [30, 150], "camera": {"fov": 70, "pitch": 20, "height": 0.8, "pan": 90.0},
+            "markers": {"1": [-3.13, 1.57, 333.3], "2": [-3.3, -1.17, 19.6], "3": [-1.23, 3.28, 290.6],
+                        "4": [3.38, 0.91, 195.1], "5": [2.54, -2.41, 136.5]},
+            "obstacles": [[1.23, -1.68, 0.21], [1.51, 1.48, 0.32], [-3.09, 0.75, 0.37]]}  # fmt: skip
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(room))
+    errors, warnings = check_setup(Setup.load(path))
+    assert not errors
+    assert any("distance sensors may stop the rover" in w and "view 2" in w for w in warnings)
+    # Without the table, no such warning.
+    path.write_text(json.dumps({**room, "obstacles": room["obstacles"][:1] + room["obstacles"][2:]}))
+    assert not any("distance sensors" in w for w in check_setup(Setup.load(path))[1])
