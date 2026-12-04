@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .localize import Localizer, find_markers, ground, place
+from .localize import GOOD, Localizer, find_markers, ground, place
 from .motors import Board
 from .rehearse import fix_from_markers, rehearsal, rehearse  # noqa: F401 - also from here
 from .rover import (
@@ -48,6 +48,10 @@ from .shake import Steadiness
 LIES_OFF = math.radians(45)  # the body turned this far from the setup file stops the rover
 LOOKS = 15  # sightings of the person before judging
 SEARCH_TURN = 0.4  # rad/s, turning in place to find a marker when unsure where it is
+# A search, once begun, goes on until the position is this sure, or once round. Seeing the
+# same marker again a little further round brings it just within GOOD, but it is soon
+# unsure again: stopping there kept it turning a little at a time, for minutes.
+SURE = 0.8 * GOOD
 MIN_FPS = 10  # pictures a second; as `python -m ostinato.speed` aims for
 BATTERY_WINDOW = 2.0  # s of battery reports judged together, so a sag when starting off passes
 STILL_LOOKS = 0.5  # s between looks for markers while stopped: nothing changes but the noise
@@ -79,6 +83,7 @@ class Robot:
         self.battery_problem = None
         self.battery = deque()  # (t, volts) from the last BATTERY_WINDOW seconds
         self.searched = 0.0  # radians turned looking for a marker since it was last sure
+        self.searching = False
         self.seen = []  # markers believed in the last step
 
     def step(
@@ -130,17 +135,22 @@ class Robot:
             ):
                 self.person_problem = "the camera did not see the person where the setup file says"
             self.confirmed = 0
-        if self.localizer.good:
-            self.searched = 0.0
+        if self.localizer.good and (not self.searching or self.localizer.uncertainty[0] <= SURE):
+            self.searched, self.searching = 0.0, False
         elif self.mission.state in (State.DRIVING, State.FACING) and not self.localizer.lost:
             # Unsure where it is: turn on the spot, once around at most, to see a marker.
             # Never while settling or measuring.
             if self.searched < 2 * math.pi:
+                self.searching = True
                 self.searched += abs(self.drive.turn) * self._dt(t)
                 self.mission.hold(self._dt(t))
                 want = Drive(0.0, SEARCH_TURN)
+            elif self.localizer.good:
+                self.searching = False  # once round, and sure enough to drive on
             else:
                 want = STOP
+        else:
+            self.searching = False
         if self.person_problem or self.battery_problem:
             want = STOP  # the 1 m kept from them may be measured from the wrong place
         self._t = t
