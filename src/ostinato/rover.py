@@ -258,6 +258,17 @@ def clearance(points, obstacles):
 DETOURS = (1.8, 1.35)
 
 
+def other_way(pose, person, bearing, obstacles=()):
+    """The long way round to the viewpoint at `bearing`, a little wider or nearer if it
+    must be, clear of known obstacles. None if there is no such way."""
+    here = [(pose.x, pose.y)]
+    for travel in (TRAVEL, *DETOURS):
+        path = ring_path(pose, person, bearing, long_way=True, travel=travel)
+        if not obstacles or clearance(here + path, obstacles) >= CLEAR:
+            return path
+    return None
+
+
 def plan(pose, person, bearing, obstacles=(), detail=False):
     """The way round to the viewpoint at `bearing`: the short way, unless it passes a
     known obstacle and the long way does not; then the same a little wider or nearer.
@@ -407,12 +418,17 @@ class Mission:
         if moving:
             self._progress = t
         if t - self._progress > BLOCKED and not self._long_way:
-            # Blocked: try once round the other side of the person before giving up.
+            # Blocked: try once round the other side of the person before giving up, but
+            # never through furniture the setup file lists.
             self._long_way = True
-            self._path = ring_path(pose, self.body, self.bearings[self.view], long_way=True)
-            self._limit = self._leg_limit(pose)
-            self._progress = self._since = t
-            self.log.append((t, "going round the other way", self.view))
+            other = other_way(pose, self.body, self.bearings[self.view], self.obstacles)
+            if other is None:
+                self.log.append((t, "the other way round passes a known obstacle", self.view))
+            else:
+                self._path = other
+                self._limit = self._leg_limit(pose)
+                self._progress = self._since = t
+                self.log.append((t, "going round the other way", self.view))
         if t - self._progress > BLOCKED or t - self._since > self._limit:
             self._next(t, failed=True)
             return STOP

@@ -1,3 +1,4 @@
+import json
 import math
 
 import cv2
@@ -169,3 +170,36 @@ def test_driving_made_up_rooms(capsys):
     assert "6 rooms:" in capsys.readouterr().out
     rover_demo.main(["--random", "2"])
     assert "2 rooms:" in capsys.readouterr().out
+
+
+def test_the_simulated_sensors_see_the_furniture(tmp_path):
+    from ostinato.motors import parse
+    from ostinato.setup_file import Setup
+
+    room = {"track": 0.27, "ticks_per_meter": 2000, "start": [2.5, 0, 180], "person": [0, 0],
+            "views": [90], "markers": {"1": [0, 3.4]}, "obstacles": [[1.5, 0, 0.3]]}  # fmt: skip
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(room))
+    demo = RoverDemo(seed=1, setup=Setup.load(path), quick=True)
+    demo.wheels.run(0.0, rover_demo.DT)
+    report = parse(demo.wheels.read().strip())
+    assert report.front == pytest.approx(0.7, abs=0.05)  # 1 m to its middle, 0.3 m round; put down roughly
+    assert report.rear == rover_demo.SONAR_RANGE  # nothing behind, as far as it reads
+
+
+def test_once_it_starts_looking_for_a_marker_it_turns_until_sure_or_once_round(tmp_path):
+    # A made-up room where, just sure enough after each small turn, it used to turn a
+    # little at a time for minutes and miss its first view.
+    from ostinato.rooms import random_room
+    from ostinato.setup_file import Setup
+
+    rng = np.random.default_rng(7)
+    rooms = [random_room(rng) for _ in range(42)]
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(rooms[41]))
+    setup = Setup.load(path)
+    demo = RoverDemo(seed=41, setup=setup, quick=True)
+    while not demo.done and demo.t < 600:
+        demo.step()
+    visited = {view for _, state, view in demo.mission.log if state == State.MEASURING.value}
+    assert visited == set(range(len(setup.views)))

@@ -326,3 +326,27 @@ def test_goes_round_clockwise_backwards_to_keep_the_camera_on_the_person():
         )
     assert rover.clockwise((0, 0), (1, 0), (1, -1)) and not rover.clockwise((0, 0), (1, 0), (1, 1))
     assert not rover.clockwise((0, 0), (2, 0), (1, -0.1))  # nearly straight in
+
+
+def test_blocked_it_never_goes_round_the_other_way_through_known_furniture():
+    # The short way is blocked by a box only the sensors see; the other way passes a
+    # large table the setup file lists, at every width it could go round.
+    box = [(rover.RING * math.cos(0.7), rover.RING * math.sin(0.7), 0.2)]
+    table = (1.6 * math.cos(math.pi), 1.6 * math.sin(math.pi), 0.6)
+    assert rover.other_way(Pose(0.3, 2.2, 0.0), rover.Body((0.0, 0.0)), 0.0, [table]) is None
+    for seed in range(2090, 2093):
+        mission, closest, _ = simulate(seed, [*box, table], bearings=(0.0,), start=(1.4, 2.2), known=[table])
+        states = [state for _, state, _ in mission.log]
+        assert "the other way round passes a known obstacle" in states
+        assert "going round the other way" not in states
+        assert "a person must check" in mission.outcome and closest >= KEEP_OUT
+
+
+def test_the_other_way_goes_wider_or_nearer_round_known_furniture():
+    # A small table just inside the usual line round, clear of a wider one.
+    table = (-1.2, 0.0, 0.05)
+    blocked = rover.ring_path(Pose(0.3, 2.2, 0.0), rover.Body((0.0, 0.0)), 0.0, long_way=True)
+    assert rover.clearance([(0.3, 2.2), *blocked], [table]) < rover.CLEAR
+    path = rover.other_way(Pose(0.3, 2.2, 0.0), rover.Body((0.0, 0.0)), 0.0, [table])
+    assert path is not None
+    assert rover.clearance([(0.3, 2.2), *path], [table]) >= rover.CLEAR

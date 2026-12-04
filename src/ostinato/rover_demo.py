@@ -38,6 +38,7 @@ BEARINGS = [0.5, 2.6, -2.7]  # beside the person, not at the head or feet
 MARKERS = {1: (0.0, 3.0), 2: (2.6, 0.0), 3: (0.0, -3.3), 4: (-2.6, 0.0)}  # clear of the way round
 TRACK = 0.27
 TICKS = 2000  # per meter
+SONAR_RANGE = 4.0  # m, about as far as a cheap ultrasonic sensor reads
 ASK_SECONDS = 10.0
 WOBBLE = (8.0, 3.0, 0.5)  # px across the drawn picture, Hz, and seconds to die down, after stopping
 LABEL = "SIMULATED: drawn person, map, and driving. No robot exists yet."
@@ -73,7 +74,11 @@ class Wheels:
         self.ticks = [a + b * dt * TICKS for a, b in zip(self.ticks, (left, right))]
         self.base.step(Drive((left + right) / 2, (right - left) / TRACK), dt)
         ms = round(t * 1000)
-        self._out += seal(f"T,{ms},{int(self.ticks[0])},{int(self.ticks[1])},3000,3000,{int(self.armed)}")
+        # The distance sensors see the room's furniture, out to their range.
+        front, rear = (round(1000 * max(0.02, min(SONAR_RANGE, d))) for d in self.base.ranges())
+        self._out += seal(
+            f"T,{ms},{int(self.ticks[0])},{int(self.ticks[1])},{front},{rear},{int(self.armed)}"
+        )
         return self.speeds != (0, 0)
 
 
