@@ -187,6 +187,9 @@ class Setup:
         return setup
 
 
+# Fewer markers than this get a note. In 240 made-up rooms, 3 markers: 6 of 30 driven
+# stopped short; 4: 4 of 46; 5: 3 of 41; 6 or 7: 2 of 72.
+FEW_MARKERS = 5
 BLIND = 1.0  # m driven with no marker in view, after which the position may grow too unsure
 SENSOR_STOP = 2.0  # m of blind driving that a way the distance sensors may stop on costs, choosing views
 MIN_PIXELS = 30  # a marker smaller than this in the picture is often missed
@@ -255,6 +258,12 @@ def check_setup(setup):
         errors.append(f"the start is {gap:.2f} m from the person; it must be at least {RING} m away")
     if clearance([(setup.start.x, setup.start.y)] * 2, setup.obstacles) < CLEAR:
         errors.append(f"the start is inside or within {CLEAR} m of furniture; put the rover in the open")
+    if len(setup.markers) < FEW_MARKERS:
+        warnings.append(
+            f"{len(setup.markers)} markers: in made-up rooms the rover stopped short, unsure where it was, "
+            f"about 1 time in {5 if len(setup.markers) <= 3 else 11} with this few, and 1 in 36 with 6 or "
+            "more. More, round the walls where the camera faces on the way round, help"
+        )
 
     def visible(x, y, facing):
         return visible_markers(setup, x, y, facing)
