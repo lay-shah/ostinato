@@ -26,6 +26,8 @@ Getting +y on the wrong side mirrors the whole room: the check may still pass, b
 
 Markers face the views that use them: turned more than 45 degrees away, a marker is only read close up, and more than 65 degrees, not at all.
 
+Use five or more markers, spread round the walls the camera faces on the way round. With only one in view, the rover cannot tell its heading from its sideways position, and may stop unsure. In 240 made-up rooms it stopped short in 6 of 30 with three markers, 4 of 46 with four, 3 of 41 with five, and 2 of 72 with six or seven. One more marker anywhere on the walls fixed about two in three of the rooms where it stopped.
+
 ## Check it against the room
 
 1. `python -m ostinato.robot --setup room.json --check --map room.png` lists which markers each place reads, any problems, and draws the room. Hold the map beside the room: the person, the markers, and the furniture should be where they are, the head at the right end, and the rover's start on the right side.

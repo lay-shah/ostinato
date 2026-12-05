@@ -64,6 +64,7 @@ def test_setup_check(tmp_path):
         or "no battery_low" in w
         or "no head direction" in w
         or "no camera height" in w
+        or "markers: in made-up rooms" in w
         for w in warnings
     )
     assert any("markers 1, 2, 3, 4 without a facing" in w for w in warnings)
@@ -164,8 +165,10 @@ def test_setup_check_knows_the_furniture(tmp_path):
     assert errors == [] and any("short way to view 1 passes an obstacle" in w for w in warnings)
     # Going round clockwise it goes backwards, so the camera still faces the markers.
     assert not any("no marker in view" in w for w in warnings)
-    # A camera looking straight ahead faces the walls whichever way it goes round.
-    _, warnings = check([[1.3, -0.6, 0.15]], **below, camera={**example["camera"], "pan": 0})
+    # A camera looking straight ahead faces the walls whichever way it goes round, and
+    # without the marker beyond the head, sees none on the way.
+    four = {n: m for n, m in example["markers"].items() if n != "5"}
+    _, warnings = check([[1.3, -0.6, 0.15]], **below, camera={**example["camera"], "pan": 0}, markers=four)
     assert any("with no marker in view" in w for w in warnings)
     # Boxes on both ways round: it goes round wider, outside them.
     errors, warnings = check([[1.3, -0.6, 0.15], [-1.3, -0.3, 0.15]], **below)
@@ -247,7 +250,9 @@ def test_map_marks_where_the_route_is_blind(tmp_path):
         return {color for _, color in room_map.draw(Setup.load(path)).getcolors(1 << 20)}
 
     assert room_map.RED not in colors(example)  # the check notes no blind stretch here
-    assert room_map.RED in colors({**example, "person": [0, 0], "views": [355, 195]})  # 2.3 m blind
+    four = {n: m for n, m in example["markers"].items() if n != "5"}
+    blind = {**example, "person": [0, 0], "views": [355, 195], "markers": four}
+    assert room_map.RED in colors(blind)  # 2.3 m with no marker in view
 
 
 def test_suggested_views_suit_the_room(tmp_path):
@@ -356,3 +361,12 @@ def test_warns_when_the_distance_sensors_may_stop_it_beside_furniture(tmp_path):
     # Without the table, no such warning.
     path.write_text(json.dumps({**room, "obstacles": room["obstacles"][:1] + room["obstacles"][2:]}))
     assert not any("distance sensors" in w for w in check_setup(Setup.load(path))[1])
+
+
+def test_a_room_with_few_markers_gets_a_note(tmp_path):
+    few = check_setup(setup_with(tmp_path))[1]  # four markers
+    assert any(w.startswith("4 markers: in made-up rooms") and "1 time in 11" in w for w in few)
+    five = {str(n): [3 * math.cos(a), 3 * math.sin(a)] for n, a in enumerate((0.3, 1.5, 2.7, 3.9, 5.1), 1)}
+    assert not any(
+        "markers: in made-up rooms" in w for w in check_setup(setup_with(tmp_path, markers=five))[1]
+    )
