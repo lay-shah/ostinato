@@ -261,11 +261,11 @@ def clearance(points, obstacles):
 DETOURS = (1.8, 1.35)
 
 
-def in_the_way(points, obstacles, margin=0.1):
-    """Whether, driving along `points` and facing the way it goes, a known obstacle would
-    come inside a distance sensor's cone nearer than OBSTACLE (and `margin`, for the turn
-    at each corner), so that the guard stops it. Backwards, the rear sensor looks the
-    way it goes, so the same holds."""
+def sensor_gap(points, obstacles):
+    """The nearest a known obstacle comes, edge first, inside a distance sensor's cone,
+    driving along `points` and facing the way it goes. Backwards, the rear sensor looks
+    the way it goes, so the same holds. Infinite if none ever does."""
+    gap = math.inf
     for (x0, y0), (x1, y1) in itertools.pairwise(points):
         length = math.dist((x0, y0), (x1, y1))
         if length < 1e-6:
@@ -275,10 +275,16 @@ def in_the_way(points, obstacles, margin=0.1):
         for k in range(steps + 1):
             x, y = x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps
             for ox, oy, radius in obstacles:
-                ahead = abs(wrap(math.atan2(oy - y, ox - x) - heading)) < CONE
-                if ahead and math.hypot(ox - x, oy - y) - radius < OBSTACLE + margin:
-                    return True
-    return False
+                if abs(wrap(math.atan2(oy - y, ox - x) - heading)) < CONE:
+                    gap = min(gap, math.hypot(ox - x, oy - y) - radius)
+    return gap
+
+
+def in_the_way(points, obstacles, margin=0.1):
+    """Whether, driving along `points`, a known obstacle would come inside a distance
+    sensor's cone nearer than OBSTACLE (and `margin`, for the turn at each corner), so
+    that the guard stops it."""
+    return sensor_gap(points, obstacles) < OBSTACLE + margin
 
 
 def passes(points, obstacles, sensors=True):
@@ -289,16 +295,30 @@ def passes(points, obstacles, sensors=True):
     return clearance(points, obstacles) >= CLEAR and not (sensors and in_the_way(points, obstacles))
 
 
+def _choose(pose, ways, obstacles):
+    """Of `ways`, (path, *rest) pairs in order of preference, the first clear of the
+    furniture and the distance sensors' way; failing that, of those clear of the
+    furniture, the one that keeps the sensors furthest from it, so the guard is least
+    likely to stop it. None if none is clear of the furniture."""
+    here, fallback, best = [(pose.x, pose.y)], None, -math.inf
+    for way in ways:
+        points = here + way[0]
+        if not passes(points, obstacles, sensors=False):
+            continue
+        gap = sensor_gap(points, obstacles)
+        if gap >= OBSTACLE + 0.1:
+            return way
+        if gap > best + 1e-9:
+            fallback, best = way, gap
+    return fallback
+
+
 def other_way(pose, person, bearing, obstacles=()):
     """The long way round to the viewpoint at `bearing`, a little wider or nearer if it
     must be, clear of known obstacles. None if there is no such way."""
-    here = [(pose.x, pose.y)]
-    for sensors in (True, False):
-        for travel in (TRAVEL, *DETOURS):
-            path = ring_path(pose, person, bearing, long_way=True, travel=travel)
-            if passes(here + path, obstacles, sensors):
-                return path
-    return None
+    ways = [(ring_path(pose, person, bearing, long_way=True, travel=t),) for t in (TRAVEL, *DETOURS)]
+    way = _choose(pose, ways, obstacles)
+    return None if way is None else way[0]
 
 
 def plan(pose, person, bearing, obstacles=(), detail=False):
@@ -306,14 +326,14 @@ def plan(pose, person, bearing, obstacles=(), detail=False):
     known obstacle and the long way does not; then the same a little wider or nearer.
     Returns (points, long_way), and with `detail`, the distance from the body as well."""
     here = [(pose.x, pose.y)]
-    # Best clear of the distance sensors' way too; failing that, clear of the furniture,
-    # though the sensors may stop it beside some.
-    for sensors in (True, False):
-        for travel in (TRAVEL, *DETOURS):
-            for long_way in (False, True):
-                path = ring_path(pose, person, bearing, long_way, travel)
-                if passes(here + path, obstacles, sensors):
-                    return (path, long_way, travel) if detail else (path, long_way)
+    ways = [
+        (ring_path(pose, person, bearing, long_way, travel), long_way, travel)
+        for travel in (TRAVEL, *DETOURS)
+        for long_way in (False, True)
+    ]
+    way = _choose(pose, ways, obstacles) if obstacles else ways[0]
+    if way is not None:
+        return way if detail else way[:2]
     short = ring_path(pose, person, bearing)
     long = ring_path(pose, person, bearing, long_way=True)
     best = (

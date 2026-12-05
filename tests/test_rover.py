@@ -397,3 +397,26 @@ def test_stopped_further_from_a_view_it_still_counts_as_stuck():
         mission.update(t, here, moving=False)
         t += 0.05
     assert mission.state is State.DRIVING
+
+
+def test_sensor_gap_is_the_nearest_furniture_edge_ahead():
+    box = [(2.0, 0.0, 0.5)]
+    assert rover.sensor_gap([(0.0, 0.0), (1.0, 0.0)], box) == pytest.approx(0.5)
+    assert rover.sensor_gap([(0.0, 0.0), (0.0, 1.0)], box) == math.inf  # off to the side
+    assert rover.in_the_way([(0.0, 0.0), (1.0, 0.0)], box)
+
+
+def test_with_no_way_clear_of_the_sensors_it_takes_the_one_least_in_their_way():
+    # A made-up room: a few centimeters off its first view, every way round to the second
+    # came near enough a table for the sensors to stop it. It used to take the first way
+    # clear of the table, which they stopped 0.26 m short of the view.
+    table, person = [(-0.28, 2.11, 0.39)], rover.Body((0.0, 0.0))
+    here, bearing = Pose(0.68, 1.05, -0.6), 2.007
+    path, _ = rover.plan(here, person, bearing, table)
+    points = [(here.x, here.y), *path]
+    assert rover.clearance(points, table) >= rover.CLEAR
+    assert rover.sensor_gap(points, table) >= rover.OBSTACLE
+    for travel in (rover.TRAVEL, *rover.DETOURS):
+        for long_way in (False, True):
+            way = [(here.x, here.y), *rover.ring_path(here, person, bearing, long_way, travel)]
+            assert rover.in_the_way(way, table)  # none was clear by the full margin
