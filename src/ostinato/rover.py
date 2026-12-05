@@ -34,6 +34,8 @@ CHEST_HEIGHT = 0.15  # m, the middle of the chest of a person lying down, above 
 MOVED = 0.25  # m: the person further than this from where the setup file says stops the rover
 SETTLE = 2.0  # seconds still before measuring, for the mast to stop shaking
 ARRIVED = 0.05  # m
+CLOSE_ENOUGH = 0.15  # m: stopped this near a viewpoint for STUCK_THERE seconds, measure from there
+STUCK_THERE = 2.0
 BLOCKED = 10.0  # seconds without moving before giving up on a path
 LEG = 90.0  # longest time to reach one viewpoint, or longer for a long way round:
 LEG_PER_METER = 12.0  # s for each meter of the way, for slowing, turning, and looking for markers
@@ -465,6 +467,15 @@ class Mission:
         if t - self._progress > BLOCKED or t - self._since > self._limit:
             self._next(t, failed=True)
             return STOP
+        if (
+            len(self._path) == 1
+            and t - self._progress > STUCK_THERE
+            and math.dist((pose.x, pose.y), self._path[0]) <= CLOSE_ENOUGH
+        ):
+            # Held a few centimeters short, most often by the guard: unsure enough of where
+            # it is that 1 m from the person might be less. Short of a viewpoint is further
+            # from the person, and the picture hardly differs, so measure from here.
+            self._path = []
         while self._path:
             near = ARRIVED if len(self._path) == 1 else 0.12
             if math.dist((pose.x, pose.y), self._path[0]) > near:

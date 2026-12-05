@@ -373,3 +373,27 @@ def test_the_planner_keeps_out_of_the_sensors_way_when_it_can():
     assert rover.in_the_way([(0.0, -2.0), *short], table)
     path, long_way = rover.plan(start, rover.Body((0.0, 0.0)), 0.6, table)
     assert long_way and not rover.in_the_way([(0.0, -2.0), *path], table)
+
+
+def test_held_just_short_of_a_view_it_measures_from_there():
+    # Unsure by 15 cm, the guard keeps 1 m plus 30 cm from the person, so the last few
+    # centimeters to a viewpoint 1.25 m out are refused. It used to wait to be called stuck.
+    mission = Mission((0.0, 0.0), [0.0])
+    target = mission.body.around(0.0, rover.RING)
+    here = Pose(target[0] + 0.09, target[1], math.pi)
+    t = 0.0
+    while t < rover.STUCK_THERE + 0.2 and mission.state is State.DRIVING:
+        mission.update(t, here, moving=False)
+        t += 0.05
+    assert mission.state is State.FACING and not mission.log[-1][1].startswith("could not")
+
+
+def test_stopped_further_from_a_view_it_still_counts_as_stuck():
+    mission = Mission((0.0, 0.0), [0.0])
+    target = mission.body.around(0.0, rover.RING)
+    here = Pose(target[0] + 0.3, target[1], math.pi)
+    t = 0.0
+    while t < rover.BLOCKED / 2:
+        mission.update(t, here, moving=False)
+        t += 0.05
+    assert mission.state is State.DRIVING
