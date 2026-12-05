@@ -788,7 +788,7 @@ def test_random_rooms_the_check_accepts_are_driven_safely(board_program, tmp_pat
         try:
             setup = Setup.load(path)
         except ValueError as error:
-            assert "cannot be reached past the furniture" in str(error)
+            assert "furniture" in str(error)  # the start in it, or it blocks every way out
             continue
         if check_setup(setup)[0]:
             continue

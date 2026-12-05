@@ -370,3 +370,20 @@ def test_a_room_with_few_markers_gets_a_note(tmp_path):
     assert not any(
         "markers: in made-up rooms" in w for w in check_setup(setup_with(tmp_path, markers=five))[1]
     )
+
+
+def test_views_auto_says_why_it_found_none(tmp_path):
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+
+    def load(**change):
+        path = tmp_path / "room.json"
+        path.write_text(json.dumps({**example, "views": "auto", **change}))
+        return Setup.load(path)
+
+    # Put down on a stool: every way out passes it, but it is the start that is wrong.
+    with pytest.raises(ValueError, match="the start is inside or within 0.35 m of furniture"):
+        load(obstacles=[[2.4, 0.3, 0.2]])
+    # Penned in by posts round the start, though clear of them.
+    with pytest.raises(ValueError, match="furniture blocks every way from the start"):
+        posts = [i * math.pi / 4 for i in range(8)]  # 0.55 m from the start, 0.17 m gaps between
+        load(obstacles=[[2.4 + 0.75 * math.cos(a), 0.3 + 0.75 * math.sin(a), 0.2] for a in posts])
