@@ -261,7 +261,7 @@ def check_setup(setup):
     if len(setup.markers) < FEW_MARKERS:
         warnings.append(
             f"{len(setup.markers)} markers: in made-up rooms the rover stopped short, unsure where it was, "
-            f"about 1 time in {5 if len(setup.markers) <= 3 else 11} with this few, and 1 in 30 with 6 or "
+            f"about 1 time in {5 if len(setup.markers) <= 3 else 11} with this few, and 1 in 36 with 6 or "
             "more. More, round the walls where the camera faces on the way round, help"
         )
 
