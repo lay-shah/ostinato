@@ -201,5 +201,24 @@ def test_once_it_starts_looking_for_a_marker_it_turns_until_sure_or_once_round(t
     demo = RoverDemo(seed=41, setup=setup, quick=True)
     while not demo.done and demo.t < 600:
         demo.step()
+    # Its second view, with four markers all on one wall, it may not reach sure enough.
+    measured = [t for t, state, view in demo.mission.log if state == State.MEASURING.value and view == 0]
+    assert measured and measured[0] < 150
+
+
+def test_held_short_of_a_view_by_the_guard_it_measures_there(tmp_path):
+    # A made-up room where, 9 cm from its first view and unsure by 15 cm, the guard would
+    # not let it nearer the person, and it gave the view up as blocked.
+    from ostinato.rooms import random_room
+    from ostinato.setup_file import Setup
+
+    rng = np.random.default_rng(7)
+    rooms = [random_room(rng) for _ in range(70)]
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps(rooms[69]))
+    setup = Setup.load(path)
+    demo = RoverDemo(seed=69, setup=setup, quick=True)
+    while not demo.done and demo.t < 600:
+        demo.step()
     visited = {view for _, state, view in demo.mission.log if state == State.MEASURING.value}
     assert visited == set(range(len(setup.views)))
