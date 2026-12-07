@@ -88,9 +88,10 @@ def habit(errors):
     )
 
 
-def run(rounds=3, show=None, ask=input, say=print, rng=None):
+def run(rounds=3, show=None, ask=None, say=print, rng=None):
     """Some rounds of counting. `show(picture)` draws a frame and returns False to stop;
-    returns the counts' errors, in breaths."""
+    `ask` defaults to input, looked up when called. Returns the counts' errors, in breaths."""
+    ask = ask or input
     rng = rng or np.random.default_rng()
     errors = []
     for i in range(1, rounds + 1):
