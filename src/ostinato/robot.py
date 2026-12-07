@@ -288,15 +288,24 @@ class Robot:
         return "; ".join(parts)
 
 
-def summarize(path, setup, raw=None):
-    """A few lines about a saved run. `raw` is the setup file's contents, to compare with
-    the one the log was made with."""
-    rows = []
-    for n, line in enumerate(Path(path).read_text().splitlines(), 1):
+def read_log(path):
+    """A run log's rows, and whether its last line was cut off, as when the power is
+    lost mid-run: that line is left out. Damage anywhere else is an error."""
+    lines, rows = Path(path).read_text().splitlines(), []
+    for n, line in enumerate(lines, 1):
         try:
             rows.append(json.loads(line))
         except json.JSONDecodeError:
+            if n == len(lines):
+                return rows, True
             raise ValueError(f"line {n} of the log is damaged") from None
+    return rows, False
+
+
+def summarize(path, setup, raw=None):
+    """A few lines about a saved run. `raw` is the setup file's contents, to compare with
+    the one the log was made with."""
+    rows, cut = read_log(path)
     header = rows.pop(0) if rows and "setup" in rows[0] else {}  # older logs have none
     made_with = header.get("setup")
     if not rows:
@@ -308,6 +317,8 @@ def summarize(path, setup, raw=None):
         if r["guard"] not in ("ok", "starting"):
             stops[r["guard"]] = stops.get(r["guard"], 0) + 1
     lines = ["Simulated run: no rover was driven."] if header.get("simulated") else []
+    if cut:
+        lines.append("Note: the log's last line was cut off, as when the power is lost, and is left out.")
     lines += (
         []
         if made_with is None or raw is None or made_with == raw
@@ -412,7 +423,7 @@ def main(argv=None):
             if args.map:
                 from .room_map import draw
 
-                rows = [json.loads(line) for line in args.replay.read_text().splitlines()]
+                rows, _ = read_log(args.replay)
                 rows = [r for r in rows if "x" in r]  # not the setup line at the top
                 with args.map.open("xb") as picture:
                     draw(setup, run=rows).save(picture, "PNG")

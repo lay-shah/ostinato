@@ -686,6 +686,15 @@ def test_replay_summary(tmp_path):
     path.write_text("{broken")
     with pytest.raises(ValueError):
         summarize(path, setup_with(tmp_path))
+    # The power cut off mid-line: the rest is still summarized.
+    whole = "\n".join(json.dumps(r) for r in rows)
+    path.write_text(whole + '\n{"t": 1.5, "x": 1')
+    text = summarize(path, setup_with(tmp_path))
+    assert "last line was cut off" in text and "Ended done" in text
+    # Damage anywhere else is not that, and is said.
+    path.write_text(json.dumps(rows[0]) + "\n{broken\n" + json.dumps(rows[1]))
+    with pytest.raises(ValueError, match="line 2 of the log is damaged"):
+        summarize(path, setup_with(tmp_path))
 
 
 def test_asks_for_a_hand_before_leaving_a_view(board_program, setup):
