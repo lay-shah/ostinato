@@ -89,3 +89,45 @@ def test_lying_views_stand_where_the_rover_would():
 
     for view in VIEWS["lying"]:
         assert f"{RING} m from the middle of their body" in SETUP[view]
+
+
+def test_practice_shows_the_drawn_chest_until_q(monkeypatch):
+    import cv2
+
+    shown, keys, closed = [], iter([0, 0, ord("q")]), []
+    monkeypatch.setattr(cv2, "imshow", lambda name, picture: shown.append(name))
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: next(keys))
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: closed.append(True))
+    answer(monkeypatch, "")
+    trial.main(["--practice"])
+    assert shown == ["Count the breaths"] * 3 and closed == [True]
+
+
+def test_practice_ends_quietly_on_ctrl_d(monkeypatch):
+    import cv2
+
+    closed = []
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: closed.append(True))
+
+    def no_more(prompt):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", no_more)
+    trial.main(["--practice"])
+    assert closed == [True]
+
+
+def test_a_camera_problem_ends_with_its_message(monkeypatch, tmp_path, capsys):
+    def broken(folder, camera):
+        raise ValueError("Camera unavailable")
+
+    monkeypatch.setattr(trial, "run", broken)
+    with pytest.raises(SystemExit) as stop:
+        trial.main(["--folder", str(tmp_path)])
+    assert stop.value.code == 1 and "Camera unavailable" in capsys.readouterr().err
+
+
+def test_no_trials_saved_makes_no_report(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(trial, "run", lambda folder, camera: [])
+    trial.main(["--folder", str(tmp_path)])
+    assert not list(tmp_path.glob("accuracy-*.html")) and "Full report" not in capsys.readouterr().out
