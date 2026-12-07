@@ -27,7 +27,7 @@ class Voice:
         pass
 
 
-def play_demo(monkeypatch, tmp_path, seconds, keys=(), option="--demo"):
+def play_demo(monkeypatch, tmp_path, seconds, keys=(), option="--demo", reports=None, window=1):
     """Run the real app on the demo, on a fake clock and without a window."""
     clock, log = [0.0], []
 
@@ -52,9 +52,9 @@ def play_demo(monkeypatch, tmp_path, seconds, keys=(), option="--demo"):
     monkeypatch.setattr(app.time, "monotonic", lambda: clock[0])
     for name in ("namedWindow", "resizeWindow", "imshow", "destroyAllWindows"):
         monkeypatch.setattr(cv2, name, lambda *a: None)
-    monkeypatch.setattr(cv2, "getWindowProperty", lambda *a: 1)
+    monkeypatch.setattr(cv2, "getWindowProperty", lambda *a: window)
     monkeypatch.setattr(cv2, "waitKey", key)
-    app.main([option, "--reports", str(tmp_path)])
+    app.main([option, "--reports", str(reports or tmp_path)])
     return log
 
 
@@ -78,6 +78,47 @@ def test_lying_demo_moves_on_then_measures(monkeypatch, tmp_path):
     actions = [d.action for _, d, _, _ in log]
     assert actions.index(Action.MOVE) < actions.index(Action.REPORT)
     assert log[-1][1].bpm == pytest.approx(BPM, abs=1)
+
+
+def test_v_asks_for_a_response(monkeypatch, tmp_path):
+    asked = []
+
+    class Check(ResponseCheck):
+        def ask(self, t):
+            asked.append(round(t))
+            super().ask(t)
+
+    monkeypatch.setattr(app, "ResponseCheck", Check)
+    play_demo(monkeypatch, tmp_path, 6, keys=[("v", 3)])
+    assert 3 in asked
+
+
+def test_r_starts_the_assessment_again(monkeypatch, tmp_path):
+    made = []
+
+    class Counted(Assessor):
+        def __init__(self, *args, **kwargs):
+            made.append(args[0])
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(app, "Assessor", Counted)
+    play_demo(monkeypatch, tmp_path, 6, keys=[("r", 4)])
+    assert len(made) == 2 and made[1] == pytest.approx(4, abs=0.1)  # a new one, from then
+
+
+def test_a_failed_save_is_said_and_it_carries_on(monkeypatch, tmp_path, capsys):
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("")
+    log = play_demo(monkeypatch, tmp_path, 6, keys=[("s", 2)], reports=blocker)
+    assert "Could not save" in capsys.readouterr().out
+    assert log[-1][0] > 5  # still running after it
+    notes = [extra[-1] for *_, extra in log]
+    assert any(n and n.startswith("Could not save") for n in notes)
+
+
+def test_closing_the_window_stops_it(monkeypatch, tmp_path, capsys):
+    log = play_demo(monkeypatch, tmp_path, 60, window=0)
+    assert len(log) == 1 and "Decision:" in capsys.readouterr().out
 
 
 def test_only_one_source_can_be_chosen():
