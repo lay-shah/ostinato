@@ -193,10 +193,18 @@ def demo():
 
 
 def load_pair(path):
-    data = json.loads(path.read_text())
-    if data["source"] not in ("paired-webcam-v1", "paired-webcam-v2", "paired-webcam-v3"):
+    try:
+        data = json.loads(path.read_text())
+    except json.JSONDecodeError:
+        raise ValueError(f"{path}: damaged, or not a trial file") from None
+    if not isinstance(data, dict) or data.get("source") not in (
+        "paired-webcam-v1", "paired-webcam-v2", "paired-webcam-v3",
+    ):
         raise ValueError(f"{path}: expected a paired webcam trial")
-    pair = [Observation(**row) for row in data["observations"]]
+    try:
+        pair = [Observation(**row) for row in data["observations"]]
+    except (KeyError, TypeError):
+        raise ValueError(f"{path}: invalid observation") from None
     if len(pair) != 2 or len({row.view for row in pair}) != 2:
         raise ValueError(f"{path}: expected two distinct views")
     for row in pair:

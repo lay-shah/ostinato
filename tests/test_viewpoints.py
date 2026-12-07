@@ -80,3 +80,20 @@ def test_older_trial_files_load_without_a_trace(tmp_path):
 def test_damaged_trial_files_are_refused(tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
         load_pair(_trial(tmp_path, **change))
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ('{"source": "paired-webcam-v3", "observ', "damaged, or not a trial file"),
+        ("[1, 2]", "expected a paired webcam trial"),
+        ('{"source": "paired-webcam-v3"}', "invalid observation"),
+        ('{"source": "paired-webcam-v3", "observations": [{"view": "near"}]}', "invalid observation"),
+    ],
+)
+def test_unreadable_trial_files_are_named(tmp_path, text, message):
+    path = tmp_path / "trial-7.json"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=message) as error:
+        load_pair(path)
+    assert "trial-7.json" in str(error.value)
