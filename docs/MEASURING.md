@@ -23,10 +23,11 @@ Getting +y on the wrong side mirrors the whole room: the check may still pass, b
 | `"views": [30, 150]` | Directions from the chest to measure from, in order | Beside the chest, not past the head or feet: about 60 to 120 degrees from the head direction, either side. `--check` suggests views that suit the room's markers and furniture, and `"views": "auto"` uses them |
 | `"obstacles": [[x, y, r]]` | Furniture, as circles big enough to cover it | Middle and radius. Things not listed are found by the rover's distance sensors |
 | `"camera": {"height": 0.8}` | The lens's height above the floor | Needed for the rover to check the person is where the file says |
+| `"camera": {"calibration": "camera.json"}` | The lens, measured | `python -m ostinato.calibrate`, with the camera the rover will use. Its pictures must stay the size it was measured at; without a calibration, 1280 x 720 |
 
 Markers face the views that use them: turned more than 45 degrees away, a marker is only read close up, and more than 65 degrees, not at all.
 
-Use five or more markers, spread round the walls the camera faces on the way round. With only one in view, the rover cannot tell its heading from its sideways position, and may stop unsure. In 240 made-up rooms it stopped short in 6 of 30 with three markers, 4 of 46 with four, 3 of 41 with five, and 2 of 72 with six or seven. One more marker anywhere on the walls fixed about two in three of the rooms where it stopped.
+Use five or more markers, spread round the walls the camera faces on the way round. With only one in view, the rover cannot tell its heading from its sideways position, and may stop unsure. In 240 made-up rooms it stopped short in 6 of 30 with three markers, 3 of 46 with four, 3 of 41 with five, and 2 of 72 with six or seven. One more marker anywhere on the walls fixed about two in three of the rooms where it stopped.
 
 ## Check it against the room
 
