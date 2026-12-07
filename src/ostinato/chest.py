@@ -124,6 +124,7 @@ class ChestTracker:
         self.sides = [0.0] * 4  # halves of the chest: right, left, and its two ends
         self.sideways = 0.0  # chest motion across the image, on the same scale
         self.background = 0.0  # vertical motion subtracted so far
+        self.light = np.nan  # the chest's mean brightness, 0-255, in the latest measured frame
         self.box = None
 
     def _features(self, mask):
@@ -228,7 +229,10 @@ class ChestTracker:
 
     def _measure(self, gray, box, points):
         width = box[4]
-        flow, camera, head = self._median_flows(gray, self._masks(gray, box, points))
+        masks = self._masks(gray, box, points)
+        if masks[0].any():
+            self.light = float(gray[masks[0] > 0].mean())
+        flow, camera, head = self._median_flows(gray, masks)
         if flow is None:
             return np.nan, "not enough chest detail"
         if camera is None:

@@ -173,7 +173,9 @@ def test_trial_replay_matches_live_rules_through_brief_dropouts(monkeypatch):
     # A clear estimate from 25 s isolates how dropouts affect confirmation.
     monkeypatch.setattr(
         "ostinato.app.estimate",
-        lambda t, x, *_: Reading(16.0, 0.9, "ok") if t[-1] >= 25 else Reading(None, 0.0, "need more data"),
+        lambda t, x, *_, **__: (
+            Reading(16.0, 0.9, "ok") if t[-1] >= 25 else Reading(None, 0.0, "need more data")
+        ),
     )
     row = viewpoints.capture(0, "A")
     reasons = [r[3] for r in row.trace]

@@ -46,6 +46,7 @@ class Monitor:
         self.head = deque()
         self.sideways = deque()
         self.sides = deque()
+        self.light = deque()
         self.reading = Reading(None, 0.0, "need more data")
         self.tracking = "starting"
         self._last_estimate = -np.inf
@@ -60,6 +61,7 @@ class Monitor:
         self.head.clear()
         self.sideways.clear()
         self.sides.clear()
+        self.light.clear()
         self.reading = Reading(None, 0.0, reason)
         self._last_estimate = -np.inf
 
@@ -75,18 +77,22 @@ class Monitor:
         self.head.append(self.tracker.head)
         self.sideways.append(self.tracker.sideways)
         self.sides.append(tuple(self.tracker.sides))
+        self.light.append(getattr(self.tracker, "light", np.nan))
         while t - self.samples[0][0] > WINDOW:
             self.samples.popleft()
             self.background.popleft()
             self.head.popleft()
             self.sideways.popleft()
             self.sides.popleft()
+            self.light.popleft()
         # Never keep showing an old rate once tracking is lost.
         if not np.isfinite(value):
             self.reading = Reading(None, 0.0, self.tracking)
         elif t - self._last_estimate >= 1.0 or self.reading.reason == self.tracking:
             self._last_estimate = t
-            self.reading = estimate(*zip(*self.samples), self.background, self.head, self.sideways, self.sides)
+            self.reading = estimate(
+                *zip(*self.samples), self.background, self.head, self.sideways, self.sides, light=self.light
+            )
         return self.reading
 
 
@@ -183,7 +189,10 @@ def main(argv=None):
     r = monitor.reading
     d = assessor.decision
     print(f"Decision: {d.action.value}, {d.status.value} ({d.reason})")
-    print(f"Last reading: {r.status}" + (f", {r.bpm:.1f} breaths/min" if r.bpm is not None else f" ({r.reason})"))
+    print(
+        f"Last reading: {r.status}"
+        + (f", {r.bpm:.1f} breaths/min" if r.bpm is not None else f" ({r.reason})")
+    )
 
 
 if __name__ == "__main__":

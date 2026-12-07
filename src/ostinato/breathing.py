@@ -27,6 +27,9 @@ MIN_SIDE_MATCH = 0.85  # least agreement between the halves of the chest
 # Halves that match better a little out of step than in step: a ripple crossing the chest.
 SIDE_LAG = (0.2, 1.0)  # seconds out of step checked, from and to
 MAX_SIDE_LAG_GAIN = 0.04  # how much better out of step they may match
+# A shadow or light changing in step with the motion: brightness swinging this much,
+# relative to its level, and following the motion this closely.
+MAX_LIGHT_SWING, MIN_LIGHT_MATCH = 0.02, 0.7
 # Breath counting, used when the rhythm is too uneven for the spectrum alone.
 COUNT_CONFIDENCE = 0.6  # least spectral score
 COUNT_AGREEMENT = 2.0  # breaths/min between peaks, troughs, and the spectrum
@@ -169,6 +172,18 @@ def _splits(right: np.ndarray, left: np.ndarray) -> bool:
     return False
 
 
+def _lit(signal: np.ndarray, light: np.ndarray) -> bool:
+    """True if the chest's brightness swings, in step with the motion.
+
+    A shadow passing over the chest, or light that brightens and dims, moves the
+    picture's detail as though the chest moved. Breathing changes the brightness of a
+    chest only slightly, as its texture shifts.
+    """
+    if np.std(light) <= MAX_LIGHT_SWING:
+        return False
+    return bool(abs(np.corrcoef(signal, light)[0, 1]) > MIN_LIGHT_MATCH)
+
+
 def _sways(signal: np.ndarray, across: np.ndarray) -> bool:
     """True if the chest moves at least as much across the image, in step.
 
@@ -205,13 +220,13 @@ def _count(x: np.ndarray, rate: float) -> float | None:
     return float(counted)
 
 
-def estimate(times, values, background=None, head=None, sideways=None, sides=None) -> Reading:
+def estimate(times, values, background=None, head=None, sideways=None, sides=None, light=None) -> Reading:
     """Estimate from timestamps (s) and displacement (shoulder widths).
 
     Use NaN for frames in which the chest could not be tracked. `background` is the
     background displacement already subtracted from `values`, and `head` the
     head displacement on the same scale, if known. `sideways` is the chest's
-    displacement across the image.
+    displacement across the image. `light` is the chest's mean brightness, from 0 to 255.
     """
     t = np.asarray(times, float)
     x = np.asarray(values, float)
@@ -263,6 +278,15 @@ def estimate(times, values, background=None, head=None, sideways=None, sides=Non
             return _decline("chest moving unevenly")
     if across is not None and _sways(filtered, across):
         return _decline("whole body moving")
+    if light is not None:
+        level = np.asarray(light, float)
+        known = np.isfinite(level) & good
+        if known.sum() >= 2 and np.nanmean(level[known]) > 0:
+            # Brightness relative to its level, filled in where it was not measured.
+            relative = level / np.nanmean(level[known]) - 1
+            relative = np.interp(t, t[known], relative[known])
+            if _lit(filtered, companion(relative)):
+                return _decline("light changing")
 
     # Accumulated tracking error is a random walk, whose low-frequency power can
     # imitate slow breathing. Its velocity has a flat spectrum, so require a
