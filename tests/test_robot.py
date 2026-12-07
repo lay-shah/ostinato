@@ -801,3 +801,13 @@ def test_random_rooms_the_check_accepts_are_driven_safely(board_program, tmp_pat
         assert measured == list(range(len(setup.views))), (i, robot.mission.log[-4:], robot.status())
         assert nearest > KEEP_OUT and robot.furniture > 0.15 and robot.person_problem is None, i
     assert accepted >= 18
+
+
+def test_a_run_that_cannot_start_leaves_no_log(program, tmp_path):
+    log = tmp_path / "runs" / "run.jsonl"
+    with pytest.raises(SystemExit):
+        program(None, extra=["--log", str(log)])  # no camera
+    assert not log.exists()
+    assert Port.made[-1].closed  # the board's port let go too
+    program(Camera(5), extra=["--log", str(log)])  # so the same name works next time
+    assert log.exists()

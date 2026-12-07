@@ -518,30 +518,38 @@ def main(argv=None):
         )
     for note in notes:
         print(f"Note: {note}")
-    log = None
-    if args.log:
-        try:
-            args.log.parent.mkdir(parents=True, exist_ok=True)
-            log = args.log.open("x")
-        except OSError as error:
-            parser.exit(1, f"{error}\n")
-    listener = None
+    if args.log and args.log.exists():
+        parser.exit(1, f"{args.log} already exists; logs are never overwritten\n")
+    listener = port = camera = None
+
+    def give_up(message):
+        # Let go of whatever was opened, and leave no log behind for a run that never began.
+        for opened in (listener, port):
+            if opened:
+                opened.close()
+        if camera is not None:
+            camera.release()
+        parser.exit(1, message)
+
     try:
         setup = Setup.load(args.setup)
         if args.key:
             listener = Listener(load_key(args.key))
         port = SerialPort(args.port)
-        if log:
-            # First, what the run was set up with, so a replay can tell if it differs.
-            log.write(json.dumps({"setup": json.loads(args.setup.read_text())}) + "\n")
     except (OSError, ValueError) as error:
-        if listener:
-            listener.close()
-        parser.exit(1, f"{error}\n")
+        give_up(f"{error}\n")
     camera = open_camera(args.camera)
     if camera is None:
-        port.close()
-        parser.exit(1, "Could not open the camera.\n")
+        give_up("Could not open the camera.\n")
+    log = None
+    if args.log:
+        try:
+            args.log.parent.mkdir(parents=True, exist_ok=True)
+            log = args.log.open("x")
+            # First, what the run was set up with, so a replay can tell if it differs.
+            log.write(json.dumps({"setup": json.loads(args.setup.read_text())}) + "\n")
+        except (OSError, ValueError) as error:
+            give_up(f"{error}\n")
     camera.set(cv2.CAP_PROP_FRAME_WIDTH, setup.camera.width)
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, setup.camera.height)
     finder = PoseFinder()
