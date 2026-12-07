@@ -460,13 +460,9 @@ def main(argv=None):
                 f"Views this room suits best: {', '.join(map(str, best))}; the file has {', '.join(map(str, has))}"
             )
         else:
-            from .setup_file import view_candidates
+            from .setup_file import why_no_views
 
-            print(
-                "No viewpoints that see a marker can be reached past the furniture"
-                if view_candidates(setup)
-                else "No viewpoint here sees a marker: add markers beyond the person"
-            )
+            print(f"No better views to suggest: {why_no_views(setup)}")
         for line in errors:
             print(f"Problem: {line}")
         for line in warnings:
