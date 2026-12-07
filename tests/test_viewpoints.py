@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
+
 from ostinato.viewpoints import Observation, demo, load_pair, summarize
 
 
@@ -35,3 +37,46 @@ class ViewpointTests(unittest.TestCase):
             path.write_text(json.dumps(demo()))
             with self.assertRaisesRegex(ValueError, "paired webcam"):
                 load_pair(path)
+
+
+def _trial(tmp_path, source="paired-webcam-v3", **change):
+    rows = [
+        {"view": "near", "elapsed_s": 30.0, "bpm": 14.0, "signal_quality": 0.8, "reason": "ok",
+         "counted_breaths": 7, "trace": [[10.0, 14.0, 0.8, "ok"], [20.0, None, 0.0, "obstructed"]]},
+        {"view": "far", "elapsed_s": 30.0, "bpm": None, "signal_quality": 0.0, "reason": "obstructed",
+         "counted_breaths": 7, "trace": []},
+    ]  # fmt: skip
+    rows[0].update(change)
+    path = tmp_path / "trial.json"
+    path.write_text(json.dumps({"source": source, "observations": rows}))
+    return path
+
+
+def test_a_good_trial_file_loads_with_its_trace(tmp_path):
+    near, far = load_pair(_trial(tmp_path))
+    assert (near.view, far.view) == ("near", "far") and len(near.trace) == 2
+
+
+def test_older_trial_files_load_without_a_trace(tmp_path):
+    near, _ = load_pair(_trial(tmp_path, source="paired-webcam-v2"))
+    assert near.trace == ()
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"view": "far"}, "two distinct views"),
+        ({"elapsed_s": 0.0}, "invalid observation"),
+        ({"counted_breaths": 7.5}, "invalid observation"),
+        ({"counted_breaths": -1}, "invalid observation"),
+        ({"bpm": float("nan")}, "invalid observation"),
+        ({"signal_quality": 1.5}, "invalid signal quality"),
+        ({"trace": [[20.0, 14.0, 0.8, "ok"], [10.0, 14.0, 0.8, "ok"]]}, "replay trace"),  # out of order
+        ({"trace": [[40.0, 14.0, 0.8, "ok"]]}, "replay trace"),  # after the trial ended
+        ({"trace": [[10.0, 14.0, 2.0, "ok"]]}, "replay trace"),
+        ({"trace": [[10.0, 14.0, 0.8, None]]}, "replay trace"),
+    ],
+)
+def test_damaged_trial_files_are_refused(tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        load_pair(_trial(tmp_path, **change))

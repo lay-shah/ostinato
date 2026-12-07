@@ -461,3 +461,62 @@ def test_chest_parts_split_both_ways():
     _, _, one_end, other_end = np.array(monitor.sides).T
     assert np.corrcoef(one_end, other_end)[0, 1] < 0
     assert monitor.reading.bpm is None
+
+
+class _Mark:
+    def __init__(self, x, y, visibility):
+        self.x, self.y, self.visibility = x, y, visibility
+
+
+def _pose_finder(monkeypatch, marks):
+    """A PoseFinder whose pose model, standing in for mediapipe's, sees `marks`."""
+    import sys
+    import types
+
+    from ostinato.chest import PoseFinder
+
+    class Pose:
+        closed = False
+
+        def __init__(self, model_complexity):
+            pass
+
+        def process(self, rgb):
+            landmarks = None if marks is None else types.SimpleNamespace(landmark=marks)
+            return types.SimpleNamespace(pose_landmarks=landmarks)
+
+        def close(self):
+            Pose.closed = True
+
+    mp = types.SimpleNamespace(solutions=types.SimpleNamespace(pose=types.SimpleNamespace(Pose=Pose)))
+    monkeypatch.setitem(sys.modules, "mediapipe", mp)
+    return PoseFinder(), Pose
+
+
+def _marks(shoulders=0.9):
+    marks = [_Mark(0.5, 0.5, 0.9) for _ in range(33)]
+    marks[0] = _Mark(0.5, 0.15, 0.9)  # the nose, above the shoulders
+    marks[11], marks[12] = _Mark(0.6, 0.3, shoulders), _Mark(0.4, 0.3, shoulders)
+    marks[23], marks[24] = _Mark(0.58, 0.7, 0.9), _Mark(0.42, 0.7, 0.9)
+    return marks
+
+
+def test_pose_finder_gives_shoulders_and_hips_in_pixels(monkeypatch):
+    finder, pose = _pose_finder(monkeypatch, _marks())
+    points = finder(np.zeros((480, 640, 3), np.uint8))
+    np.testing.assert_allclose(points, [[384, 144], [256, 144], [371.2, 336], [268.8, 336]])
+    assert finder.points is points and finder.body is not None
+    finder.close()
+    assert pose.closed
+
+
+def test_pose_finder_gives_nothing_with_the_shoulders_unclear(monkeypatch):
+    finder, _ = _pose_finder(monkeypatch, _marks(shoulders=0.5))
+    assert finder(np.zeros((480, 640, 3), np.uint8)) is None
+    assert finder.points is None and finder.body is None
+
+
+def test_pose_finder_gives_nothing_with_no_one_in_view(monkeypatch):
+    finder, _ = _pose_finder(monkeypatch, None)
+    assert finder(np.zeros((480, 640, 3), np.uint8)) is None
+    assert finder.points is None and finder.body is None
