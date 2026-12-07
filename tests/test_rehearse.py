@@ -183,3 +183,25 @@ def test_a_camera_giving_another_size_says_both_sizes(capsys):
 
     rehearse(setup, 0, Small(), Finder())
     assert "gives 640 x 480 pictures, but the setup file's camera is 1280 x 720" in capsys.readouterr().out
+
+
+def test_the_chest_is_a_quarter_of_the_way_from_shoulders_to_hips():
+    from ostinato.localize import ground, place
+    from ostinato.robot import CHEST_HEIGHT, torso, view_pose
+
+    setup = Setup.load(Path(__file__).parent.parent / "docs" / "room.example.json")
+    pose = view_pose(setup, 1)
+    # An adult lying with the head toward +y: shoulders 0.12 m above the middle of the chest,
+    # hips 0.38 m below it, each pair 0.4 m apart. Seen by a pose model as four points.
+    points = [pixel_of(setup, pose, x, y) for y in (0.12, -0.38) for x in (-0.2, 0.2)]
+    chest, (shoulders, hips) = torso(points)
+
+    def found(pixel):
+        return place(pose, ground(setup.camera, pixel, setup.lens_height - CHEST_HEIGHT))
+
+    assert math.dist(found(chest), (0.0, 0.0)) < 0.03  # perspective: nearer parts look bigger
+    assert found(shoulders) == pytest.approx((0.0, 0.12), abs=0.03)
+    assert found(hips) == pytest.approx((0.0, -0.38), abs=0.03)
+    # The middle of all four, near the navel, is half the allowed 0.25 m away.
+    halfway = tuple(sum(c) / 4 for c in zip(*points))
+    assert math.dist(found(halfway), (0.0, 0.0)) > 0.1

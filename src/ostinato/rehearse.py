@@ -15,6 +15,18 @@ from .setup_file import marker_reach, view_pose
 from .shake import Steadiness
 
 MARKER_OFF = 0.1  # m: a marker seen further than this from where the file says is shown where it seems
+# The middle of the chest, the setup file's (0, 0), as a share of the way from the middle of
+# the shoulders to the middle of the hips: about 0.12 m below the shoulders of an adult whose
+# hips are 0.5 m below them. Halfway, the middle of the torso, is near the navel instead.
+CHEST_SHARE = 0.25
+
+
+def torso(points):
+    """From a pose's four points in pixels, both shoulders and then both hips, return
+    (chest, axis): the middle of the chest, and (shoulders, hips), each the middle of the two."""
+    shoulders, hips = np.mean(points[:2], axis=0), np.mean(points[2:], axis=0)
+    chest = shoulders + CHEST_SHARE * (hips - shoulders)
+    return tuple(map(float, chest)), (tuple(map(float, shoulders)), tuple(map(float, hips)))
 
 
 def fix_from_markers(setup, guess, sightings):
@@ -162,8 +174,7 @@ def _rehearse_one(setup, view, camera, finder, clock, show, more, last):
         chest = axis = None
         if finder(small) is not None:
             points = finder.points * (frame.shape[1] / 640)
-            chest = tuple(points.mean(axis=0))
-            axis = (tuple(points[:2].mean(axis=0)), tuple(points[2:].mean(axis=0)))
+            chest, axis = torso(points)
         if printed is None or t - printed >= 1.0:
             printed = t
             rate = (len(frames) - 1) / (frames[-1] - frames[0]) if frames[-1] > frames[0] else 0.0
