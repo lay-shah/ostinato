@@ -522,3 +522,42 @@ def test_pose_finder_gives_nothing_with_no_one_in_view(monkeypatch):
     finder, _ = _pose_finder(monkeypatch, None)
     assert finder(np.zeros((480, 640, 3), np.uint8)) is None
     assert finder.points is None and finder.body is None
+
+
+def test_a_trial_that_switches_to_someone_else_ends_without_their_motion(monkeypatch):
+    # Mid-trial the pose jumps to another person. The monitor lets go of the first
+    # person's motion; the trial used to pass it all on anyway and crash.
+    from types import SimpleNamespace
+
+    from ostinato import chest, viewpoints
+
+    clock, fps = [0.0], 12
+
+    class Camera:
+        def __init__(self, index):
+            pass
+
+        def isOpened(self):
+            return True
+
+        def read(self):
+            clock[0] += 1 / fps
+            return True, scene(2 * np.sin(2 * np.pi * 16 / 60 * clock[0]))
+
+        def release(self):
+            pass
+
+    class Pose:
+        def __call__(self, frame):
+            return POINTS + ([150, 0] if clock[0] > 15 else 0)
+
+        def close(self):
+            pass
+
+    answers = iter(["", "", "8"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    monkeypatch.setattr(cv2, "VideoCapture", Camera)
+    monkeypatch.setattr(chest, "PoseFinder", Pose)
+    monkeypatch.setattr(viewpoints, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    row = viewpoints.capture(0, "A")
+    assert row.bpm is None and row.reason == "need more data"

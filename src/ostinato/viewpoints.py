@@ -112,7 +112,7 @@ def capture(camera, view, announce=None):
         # The same monitor as the live app, recorded on every frame, so replay
         # sees each tracking dropout that would have restarted confirmation.
         monitor = Monitor(ChestTracker(finder))
-        times, motion, trace = [], [], []
+        times, trace = [], []
         print("START counting now", flush=True)
         start = time.monotonic()
         while time.monotonic() - start < WINDOW_SECONDS:
@@ -125,7 +125,6 @@ def capture(camera, view, announce=None):
             frame = shrink(frame)
             r = monitor.update(frame, elapsed)
             times.append(elapsed)
-            motion.append(monitor.samples[-1][1])
             trace.append((elapsed, r.bpm, r.confidence, r.reason))
         elapsed = time.monotonic() - start
         print("STOP counting", flush=True)
@@ -141,8 +140,11 @@ def capture(camera, view, announce=None):
     edges = [0.0, *times, elapsed]
     if not times or max(b - a for a, b in pairwise(edges)) > 1:
         raise ValueError("Camera timing interrupted; repeat the trial")
+    # The monitor's own record: if it began following someone else, it let go of what
+    # came before, which was another person's.
     reading = estimate(
-        times, motion, monitor.background, monitor.head, monitor.sideways, monitor.sides, light=monitor.light
+        *zip(*monitor.samples), monitor.background, monitor.head, monitor.sideways, monitor.sides,
+        light=monitor.light,
     )
     trace.append((elapsed, r.bpm, r.confidence, r.reason))
     while True:
