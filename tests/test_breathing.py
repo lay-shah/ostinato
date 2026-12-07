@@ -152,3 +152,21 @@ def test_a_ripple_crossing_the_chest_is_declined():
     x, sides = _halves(0.4, 0.0)
     reading = estimate(T, x, sides=sides)
     assert reading.bpm is None and reading.reason == "chest moving unevenly"
+
+
+@pytest.mark.parametrize("swing, declined", [(0.003, False), (0.08, True)])
+def test_brightness_swinging_with_the_motion_is_a_shadow(swing, declined):
+    # Breathing shifts a chest's texture, changing its brightness a little; a passing
+    # shadow or flickering light changes it a lot, in step.
+    x = breath(15)
+    light = 120 * (1 + swing * np.sin(2 * np.pi * 15 / 60 * T))
+    reading = estimate(T, x, light=light)
+    assert (reading.bpm is None) == declined
+    if declined:
+        assert reading.reason == "light changing"
+
+
+def test_brightness_changing_out_of_step_is_left_alone():
+    x = breath(15)
+    light = 120 * (1 + 0.08 * np.sin(2 * np.pi * 37 / 60 * T))  # another rhythm entirely
+    assert estimate(T, x, light=light).bpm == pytest.approx(15, abs=1)

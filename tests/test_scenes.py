@@ -14,6 +14,7 @@ from ostinato import scenes
         ("rocking", "lying", 7100),
         ("wind across clothing", "upright", 11002),  # gave a false rate before the lag check
         ("wind across clothing", "lying", 11005),
+        ("passing shadow", "lying", 11005),  # gave a false rate before the light check
     ],
 )
 def test_scene(scene, posture, seed):
