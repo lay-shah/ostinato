@@ -177,18 +177,7 @@ class Setup:
         if raw["views"] == "auto":
             chosen = suggest_views(setup)
             if not chosen:
-                start = [(setup.start.x, setup.start.y)] * 2
-                if not view_candidates(setup):
-                    why = "no viewpoint sees a marker; add markers"
-                elif clearance(start, setup.obstacles) < CLEAR:
-                    # Every way out passes it, so say so, not that the views are unreachable.
-                    why = f"the start is inside or within {CLEAR} m of furniture; put the rover in the open"
-                else:
-                    why = (
-                        "furniture blocks every way from the start to a viewpoint that sees a marker; "
-                        "put the rover down somewhere else, or check where the file puts the furniture"
-                    )
-                raise ValueError(f'setup file: with views "auto", {why}')
+                raise ValueError(f'setup file: with views "auto", {why_no_views(setup)}')
             setup = replace(setup, views=[math.radians(v) for v in chosen], auto_views=True)
         return setup
 
@@ -397,6 +386,19 @@ def view_candidates(setup):
         if seen:
             candidates.append((min(seen, 3) + side, degrees))
     return candidates
+
+
+def why_no_views(setup):
+    """Why suggest_views found none, in words for the person setting up the room."""
+    if not view_candidates(setup):
+        return "no viewpoint sees a marker; add markers"
+    if clearance([(setup.start.x, setup.start.y)] * 2, setup.obstacles) < CLEAR:
+        # Every way out passes it, so say so, not that the views are unreachable.
+        return f"the start is inside or within {CLEAR} m of furniture; put the rover in the open"
+    return (
+        "furniture blocks every way from the start to a viewpoint that sees a marker; "
+        "put the rover down somewhere else, or check where the file puts the furniture"
+    )
 
 
 def suggest_views(setup, count=2):

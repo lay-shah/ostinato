@@ -387,3 +387,16 @@ def test_views_auto_says_why_it_found_none(tmp_path):
     with pytest.raises(ValueError, match="furniture blocks every way from the start"):
         posts = [i * math.pi / 4 for i in range(8)]  # 0.55 m from the start, 0.17 m gaps between
         load(obstacles=[[2.4 + 0.75 * math.cos(a), 0.3 + 0.75 * math.sin(a), 0.2] for a in posts])
+
+
+def test_check_says_why_it_has_no_views_to_suggest(tmp_path, capsys):
+    # Views given in the file, and the rover put down on a stool: the check's summary
+    # names the start, as the problem does, not views out of reach.
+    example = json.loads((Path(__file__).parent.parent / "docs" / "room.example.json").read_text())
+    path = tmp_path / "room.json"
+    path.write_text(json.dumps({**example, "obstacles": [[2.4, 0.3, 0.2]]}))
+    with pytest.raises(SystemExit):
+        main(["--setup", str(path), "--check"])
+    out = capsys.readouterr().out
+    assert "No better views to suggest: the start is inside or within 0.35 m of furniture" in out
+    assert "Problem: the start is inside" in out
