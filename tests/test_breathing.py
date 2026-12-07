@@ -131,3 +131,24 @@ def test_head_check(ratio, ok):
 
 def test_unrelated_head_motion_is_fine():
     assert estimate(T, breath(15), None, breath(24, 0.01)).bpm == pytest.approx(15, abs=1)
+
+
+def _halves(shift, noise, seed=3):
+    """The chest's signal, with its two halves out of step by `shift` radians, each
+    with its own tracking noise; the ends move with the whole."""
+    rng = np.random.default_rng(seed)
+    x = breath(15)
+    right, left = (breathing(T, 15, phase=p) + rng.normal(0, noise, len(T)) for p in (shift / 2, -shift / 2))
+    return x, [(r, lft, v, v) for r, lft, v in zip(right, left, x)]
+
+
+def test_halves_moving_together_through_noise_give_a_rate():
+    x, sides = _halves(0.0, 0.002)
+    assert estimate(T, x, sides=sides).bpm == pytest.approx(15, abs=1)
+
+
+def test_a_ripple_crossing_the_chest_is_declined():
+    # 0.4 rad apart: they still match well in step (cos 0.4 = 0.92), better a moment apart.
+    x, sides = _halves(0.4, 0.0)
+    reading = estimate(T, x, sides=sides)
+    assert reading.bpm is None and reading.reason == "chest moving unevenly"

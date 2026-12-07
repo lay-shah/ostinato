@@ -24,6 +24,9 @@ MAX_CAMERA_RATIO = 3.0  # camera motion, relative to the signal, that cannot be 
 MAX_HEAD_RATIO, MIN_HEAD_MATCH = 0.85, 0.7  # head motion, relative to the chest, that means rocking
 MIN_SWAY_MATCH = 0.7  # how closely sideways motion must follow the signal to mean swaying
 MIN_SIDE_MATCH = 0.85  # least agreement between the halves of the chest
+# Halves that match better a little out of step than in step: a ripple crossing the chest.
+SIDE_LAG = (0.2, 1.0)  # seconds out of step checked, from and to
+MAX_SIDE_LAG_GAIN = 0.04  # how much better out of step they may match
 # Breath counting, used when the rhythm is too uneven for the spectrum alone.
 COUNT_CONFIDENCE = 0.6  # least spectral score
 COUNT_AGREEMENT = 2.0  # breaths/min between peaks, troughs, and the spectrum
@@ -153,7 +156,17 @@ def _splits(right: np.ndarray, left: np.ndarray) -> bool:
     """
     if min(np.std(right), np.std(left)) <= 0:
         return True
-    return bool(np.corrcoef(right, left)[0, 1] < MIN_SIDE_MATCH)
+    in_step = np.corrcoef(right, left)[0, 1]
+    if in_step < MIN_SIDE_MATCH:
+        return True
+    # Breathing moves both at once. A ripple from wind reaches one before the other, so
+    # even halves that match well in step can match better a moment apart.
+    low, high = (round(s * FS) for s in SIDE_LAG)
+    for k in range(low, min(high, len(right) // 4) + 1):
+        for a, b in ((right[k:], left[:-k]), (left[k:], right[:-k])):
+            if np.corrcoef(a, b)[0, 1] > in_step + MAX_SIDE_LAG_GAIN:
+                return True
+    return False
 
 
 def _sways(signal: np.ndarray, across: np.ndarray) -> bool:
