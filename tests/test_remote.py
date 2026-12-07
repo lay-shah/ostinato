@@ -212,3 +212,33 @@ def test_the_remote_window_sends_go_and_always_stop_on_leaving(tmp_path, monkeyp
     # g sends go, space stops it, g again; then, however the operator leaves, three stops.
     assert sent[:5] == [False, True, True, False, True]
     assert True in sent[5:-3] and sent[-3:] == [False, False, False]
+
+
+def test_a_key_file_that_is_not_hex_is_refused(tmp_path):
+    (tmp_path / "key.txt").write_text("zz" * 32)
+    with pytest.raises(ValueError, match="64 hex digits"):
+        load_key(tmp_path / "key.txt")
+
+
+def test_making_a_key_over_an_existing_file_stops(tmp_path):
+    path = make_key(tmp_path / "key.txt")
+    before = path.read_text()
+    with pytest.raises(SystemExit) as stopped:
+        remote.main(["--make-key", str(path)])
+    assert stopped.value.code == 1 and path.read_text() == before  # never overwritten
+
+
+def test_the_remote_ignores_signed_answers_from_another_port(pair):
+    # Only the rover's port may answer, even with the right key.
+    _, r = pair
+    stranger = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    stranger.bind(("127.0.0.1", 0))
+    try:
+        r.step(0.0)  # so the remote has an address to answer
+        address = r.sock.getsockname()
+        stranger.sendto(sign(KEY, "S,abc,all fine"), ("127.0.0.1", address[1]))
+        time.sleep(0.02)
+        r.step(0.1)
+        assert not r.connected(0.1) and r.status == "no answer yet"
+    finally:
+        stranger.close()
