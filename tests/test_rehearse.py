@@ -154,3 +154,17 @@ def test_rehearse_every_view_in_turn(monkeypatch, capsys):
     for bad in ("x", "7"):
         with pytest.raises(SystemExit):
             robot.main(["--setup", example, "--rehearse", bad])
+
+
+def test_rehearsal_says_when_the_person_cannot_be_placed():
+    from ostinato.robot import rehearsal, view_pose
+
+    setup = Setup.load(Path(__file__).parent.parent / "docs" / "room.example.json")
+    pose = view_pose(setup, 1)
+    # Without the camera's height, a person in the picture cannot be put on the floor.
+    flat = Setup(**{**setup.__dict__, "lens_height": None})
+    assert "person: give the camera height in the setup file to check where they are" in rehearsal(
+        flat, pose, [], (320.0, 400.0)
+    )
+    # Seen above the horizon, the chest would be past the floor's far edge.
+    assert "person: seen, but too far up the picture to place" in rehearsal(setup, pose, [], (320.0, 0.0))
