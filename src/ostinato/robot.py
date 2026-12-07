@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .localize import GOOD, Localizer, find_markers, ground, place
+from .localize import GOOD, Localizer, find_markers, ground, place, wrong_size
 from .motors import Board
 from .rehearse import fix_from_markers, rehearsal, rehearse  # noqa: F401 - also from here
 from .rover import (
@@ -562,8 +562,9 @@ def main(argv=None):
     try:
         while True:
             ok, frame = camera.read()
-            if not ok or frame.shape[:2] != (setup.camera.height, setup.camera.width):
-                print("The camera stopped or gives the wrong size.")
+            problem = "The camera stopped." if not ok else wrong_size(frame, setup.camera)
+            if problem:
+                print(problem)
                 break
             t = time.monotonic() - start
             robot.picture(t)

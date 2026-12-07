@@ -9,7 +9,7 @@ from collections import deque
 
 import numpy as np
 
-from .localize import GOOD, find_markers, ground, place
+from .localize import GOOD, find_markers, ground, place, wrong_size
 from .rover import CHEST_HEIGHT, MOVED, Pose, clearance, wrap
 from .setup_file import marker_reach, view_pose
 from .shake import Steadiness
@@ -148,8 +148,9 @@ def _rehearse_one(setup, view, camera, finder, clock, show, more, last):
     print(f"Nothing moves. {more}Q quits.\n", flush=True)
     while True:
         ok, frame = camera.read()
-        if not ok or frame.shape[:2] != (setup.camera.height, setup.camera.width):
-            print("The camera stopped or gives the wrong size.")
+        problem = "The camera stopped." if not ok else wrong_size(frame, setup.camera)
+        if problem:
+            print(problem)
             return "quit"
         t = clock()
         frames.append(t)
