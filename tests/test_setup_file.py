@@ -365,7 +365,7 @@ def test_warns_when_the_distance_sensors_may_stop_it_beside_furniture(tmp_path):
 
 def test_a_room_with_few_markers_gets_a_note(tmp_path):
     few = check_setup(setup_with(tmp_path))[1]  # four markers
-    assert any(w.startswith("4 markers: in made-up rooms") and "1 time in 11" in w for w in few)
+    assert any(w.startswith("4 markers: in made-up rooms") and "1 time in 15" in w for w in few)
     five = {str(n): [3 * math.cos(a), 3 * math.sin(a)] for n, a in enumerate((0.3, 1.5, 2.7, 3.9, 5.1), 1)}
     assert not any(
         "markers: in made-up rooms" in w for w in check_setup(setup_with(tmp_path, markers=five))[1]
