@@ -214,3 +214,60 @@ def test_the_bench_command_without_pyserial(monkeypatch, capsys):
     with pytest.raises(SystemExit) as stopped:
         command.main(["--port", "/dev/fake"])
     assert stopped.value.code == 1 and "pip install pyserial" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("right", [1800, -2000])  # 10% short, and counted backward
+def test_measuring_warns_when_the_wheels_disagree(right):
+    board, said = FakeBoard(), []
+    b = bench(board, said=said)
+
+    def push(question):
+        if "exactly" in question:
+            board.ticks = [board.ticks[0] + 2000, board.ticks[1] + right]
+            board.wait(0.1)
+        return ""
+
+    b.ask = push
+    b.listen(0.5)
+    measure_distance(b)
+    assert any("differ by more than 5%" in s for s in said)
+
+
+def test_the_bench_command_measures_when_asked(monkeypatch):
+    from ostinato import bench as command
+
+    board, measured = FakeBoard(), []
+    board.close = lambda: None
+    monkeypatch.setattr(command, "SerialPort", lambda name: board)
+    monkeypatch.setattr(command, "Bench", lambda port, track: bench(port))
+    monkeypatch.setattr(command, "measure_distance", measured.append)
+    command.main(["--port", "/dev/fake", "--measure"])
+    assert len(measured) == 1
+
+
+def test_the_serial_port_passes_bytes_through(monkeypatch):
+    import sys
+    import types
+
+    from ostinato.bench import SerialPort
+
+    class Serial:
+        def __init__(self, name, baud, timeout, write_timeout):
+            self.opened, self.sent, self.closed = (name, baud), [], False
+
+        def write(self, data):
+            self.sent.append(data)
+
+        def read(self, size):
+            return b"R 1\n"
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setitem(sys.modules, "serial", types.SimpleNamespace(Serial=Serial))
+    port = SerialPort("/dev/fake")
+    port.write(b"D 0 0\n")
+    assert port.read() == b"R 1\n"
+    port.close()
+    inner = port._serial
+    assert inner.opened == ("/dev/fake", 115200) and inner.sent == [b"D 0 0\n"] and inner.closed
