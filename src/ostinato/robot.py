@@ -19,7 +19,7 @@ import numpy as np
 
 from .localize import GOOD, Localizer, find_markers, ground, place, wrong_size
 from .motors import Board
-from .rehearse import fix_from_markers, rehearsal, rehearse  # noqa: F401 - also from here
+from .rehearse import fix_from_markers, rehearsal, rehearse, torso  # noqa: F401 - also from here
 from .rover import (
     CHEST_HEIGHT,
     MOVED,
@@ -601,8 +601,7 @@ def main(argv=None):
             chest = axis = None
             if measuring and finder.points is not None:
                 points = finder.points * (frame.shape[1] / 640)
-                chest = tuple(points.mean(axis=0))
-                axis = (tuple(points[:2].mean(axis=0)), tuple(points[2:].mean(axis=0)))
+                chest, axis = torso(points)
             link = True
             if listener:
                 listener.poll(t, robot.guard, robot.remote_status())  # tells the guard itself

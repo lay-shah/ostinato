@@ -106,7 +106,7 @@ Simulated wheels, sightings, and boards are kinder than real ones. Each result i
 **Stopping when something is wrong**
 
 - With no marker in sight, it turned once and stopped. After a cut cable, an emergency stop, or a board restart, the wheels never turned again.
-- The person check caught every shift of 0.28 m or more, with no false alarms in 30 drives. Real pose estimates are rougher, so expect false stops.
+- The person check caught every shift of 0.28 m or more, with no false alarms in 30 drives. Real pose estimates are rougher, so expect false stops. It takes the middle of the chest to be a quarter of the way from the shoulders to the hips. Halfway, as it first did, is near the navel: about 0.12 m toward the feet for an adult, half the 0.25 m allowed.
 - Seeing shoulders and hips through the camera, it stopped in 10 of 10 drives when the person lay 55 degrees or more from the setup file, head and feet swapped included, and in none up to 35 degrees. The simulated pose points are cleaner than a real pose model's.
 - With the picture shaking for 4 s after it stopped, it held still and began measuring 2 s after the shaking ended. The steadiness check settled on a still, grainy picture and waited out a simulated 10 px wobble.
 - The board program, on simulated motors 15% weaker than it assumes, held speed within 5% and stopped within about 0.5 s of silence. It cut the motors about a second after the battery fell below its cutoff, and did not start them again when the voltage recovered.
