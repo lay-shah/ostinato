@@ -68,6 +68,19 @@ class Sighting:
     bearing: float  # rad, left of the rover's forward direction
 
 
+def wrong_size(frame, camera):
+    """What to say when the camera's pictures are not the size the setup file's camera
+    is, or None if they are."""
+    height, width = frame.shape[:2]
+    if (width, height) == (camera.width, camera.height):
+        return None
+    return (
+        f"The camera gives {width} x {height} pictures, but the setup file's camera is "
+        f"{camera.width} x {camera.height}. Calibrate it at the size it gives "
+        "(python -m ostinato.calibrate) and name that in the setup file."
+    )
+
+
 def find_markers(gray, camera, size=MARKER):
     """Markers in a picture. The picture must be the size the camera says."""
     if gray.shape[:2] != (camera.height, camera.width):

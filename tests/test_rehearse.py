@@ -168,3 +168,18 @@ def test_rehearsal_says_when_the_person_cannot_be_placed():
     )
     # Seen above the horizon, the chest would be past the floor's far edge.
     assert "person: seen, but too far up the picture to place" in rehearsal(setup, pose, [], (320.0, 0.0))
+
+
+def test_a_camera_giving_another_size_says_both_sizes(capsys):
+    import numpy as np
+
+    from ostinato.robot import rehearse
+
+    setup = Setup.load(Path(__file__).parent.parent / "docs" / "room.example.json")
+
+    class Small:
+        def read(self):
+            return True, np.zeros((480, 640, 3), np.uint8)
+
+    rehearse(setup, 0, Small(), Finder())
+    assert "gives 640 x 480 pictures, but the setup file's camera is 1280 x 720" in capsys.readouterr().out
