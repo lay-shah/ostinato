@@ -23,6 +23,7 @@ from .decision import Action
 from .demo import Demo
 from .localize import Sighting
 from .motors import seal
+from .rehearse import torso
 from .robot import Robot, Setup
 from .room_map import bounds
 from .rover import CHEST_HEIGHT, KEEP_OUT, RING, STOP, TRAVEL, Drive, Pose, SimulatedBase, State, wrap
@@ -40,6 +41,7 @@ TRACK = 0.27
 TICKS = 2000  # per meter
 SONAR_RANGE = 4.0  # m, about as far as a cheap ultrasonic sensor reads
 ASK_SECONDS = 10.0
+SHOULDERS, HIPS = 0.12, 0.38  # m from the middle of the chest toward the head, and the feet
 WOBBLE = (8.0, 3.0, 0.5)  # px across the drawn picture, Hz, and seconds to die down, after stopping
 LABEL = "SIMULATED: drawn person, map, and driving. No robot exists yet."
 
@@ -186,13 +188,22 @@ class RoverDemo:
         self.seen = self.sightings() if round(self.t / DT) % 5 == 0 else []
         chest = axis = None
         if measuring and self.setup.lens_height is not None:
-            # Where the drawn person's chest, shoulders, and hips fall in the picture, for
-            # the checks that they are where, and lie the way, the setup file says.
+            # Where the drawn person's shoulders and hips fall in the picture, as a pose model
+            # gives them, for the checks that they are where, and lie the way, the setup file
+            # says. The chest is found from them as on the rover.
             head = self.setup.head if self.setup.head is not None else 0.0
             cx, cy = self.setup.person
-            chest = self._pixel(cx, cy)
-            ends = [self._pixel(cx + k * math.cos(head), cy + k * math.sin(head)) for k in (0.2, -0.3)]
-            axis = None if None in ends or self.setup.head is None else tuple(ends)
+            along, across = (math.cos(head), math.sin(head)), (-math.sin(head), math.cos(head))
+            points = [
+                self._pixel(cx + k * along[0] + w * across[0], cy + k * along[1] + w * across[1])
+                for k in (SHOULDERS, -HIPS)
+                for w in (0.2, -0.2)
+            ]
+            if None in points:
+                chest = self._pixel(cx, cy)  # part of the body out of the picture
+            else:
+                chest, axis = torso(points)
+                axis = axis if self.setup.head is not None else None
         self.drive = self.robot.step(
             self.t,
             sightings=self.seen,
