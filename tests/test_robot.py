@@ -155,6 +155,14 @@ def drive(program, setup, seed, until=State.MEASURING, seconds=200, **trouble):
             late = [x for x in (cut, estop) if x is not None and t > x + 0.6]
             wrong += bool(turning and late)
             chest = hw.chest(really, setup.lens_height) if measuring and setup.lens_height else None
+            if chest and "rough" in trouble:  # a pose model's scatter, and its share of wild guesses
+                scatter, wild = trouble["rough"]
+                cam = setup.camera
+                chest = (
+                    (hw.rng.uniform(0, cam.width), hw.rng.uniform(0, cam.height))
+                    if hw.rng.random() < wild
+                    else (chest[0] + hw.rng.normal(0, scatter), chest[1] + hw.rng.normal(0, scatter))
+                )
             axis = None
             if chest and "lies" in trouble:  # the real direction to their head, in degrees
                 a = math.radians(trouble["lies"])
@@ -310,6 +318,26 @@ def test_person_where_the_file_says(board_program, mast):
     # With no rate, it goes on to the next view, which it may: the person was seen in place.
     robot, nearest, _ = drive(board_program, mast, 0, until=State.DONE, seconds=150, breathing=False)
     assert robot.person_problem is None and robot.mission.view == 1 and nearest > KEEP_OUT
+
+
+def test_a_rough_pose_model_does_not_stop_it(board_program, mast):
+    """A pose model scattering the chest by 30 px, and guessing anywhere in the picture 4
+    times in 10: the middle of 15 sightings still finds the person, or finds them gone."""
+    for seed in range(2):
+        robot, _, _ = drive(board_program, mast, seed, until=State.DONE, rough=(30, 0.4))
+        assert robot.person_problem is None and "breaths/min" in robot.mission.outcome
+        moved = (0.4, 0.0) if seed == 0 else (0.0, -0.4)
+        robot, _, _ = drive(
+            board_program,
+            mast,
+            seed,
+            until=State.DONE,
+            seconds=120,
+            really=moved,
+            breathing=False,
+            rough=(30, 0.4),
+        )
+        assert robot.person_problem and robot.drive == STOP
 
 
 @pytest.mark.parametrize("really", [(1.0, 0.0), (0.0, -0.9), (-0.7, 0.7), (0.9, 0.55)])
