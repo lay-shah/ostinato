@@ -205,3 +205,13 @@ def test_the_chest_is_a_quarter_of_the_way_from_shoulders_to_hips():
     # The middle of all four, near the navel, is half the allowed 0.25 m away.
     halfway = tuple(sum(c) / 4 for c in zip(*points))
     assert math.dist(found(halfway), (0.0, 0.0)) > 0.1
+
+
+def test_rehearsal_reports_the_typical_pose_of_the_last_second():
+    from ostinato.rehearse import typical
+
+    good = ((640.0, 500.0), ((600.0, 480.0), (700.0, 540.0)))
+    wild = ((10.0, 20.0), ((1200.0, 5.0), (3.0, 700.0)))
+    # A wild guess in 3 of 10 pictures moves nothing.
+    assert typical([good] * 7 + [wild] * 3) == good
+    assert typical([]) == (None, None)
