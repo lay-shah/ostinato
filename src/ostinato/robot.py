@@ -47,6 +47,12 @@ from .shake import Steadiness
 
 LIES_OFF = math.radians(45)  # the body turned this far from the setup file stops the rover
 LOOKS = 15  # sightings of the person before judging
+# A pose model sometimes puts the body somewhere else entirely. Such guesses scatter, while
+# real sightings agree, so only the largest group that agrees is judged, and only once it
+# is most of the sightings. Judging all 15 together instead, a model wrong 3 times in 10
+# stopped the rover, in some run of 15, in 4 of 6 drives around a person lying as the file says.
+AGREE = 1 / 2
+AGREE_TURN = math.radians(30)  # body directions this close agree
 SEARCH_TURN = 0.4  # rad/s, turning in place to find a marker when unsure where it is
 # A search, once begun, goes on until the position is this sure, or once round. Seeing the
 # same marker again a little further round brings it just within GOOD, but it is soon
@@ -55,6 +61,12 @@ SURE = 0.8 * GOOD
 MIN_FPS = 10  # pictures a second; as `python -m ostinato.speed` aims for
 BATTERY_WINDOW = 2.0  # s of battery reports judged together, so a sag when starting off passes
 STILL_LOOKS = 0.5  # s between looks for markers while stopped: nothing changes but the noise
+
+
+def agreeing(values, near, apart):
+    """The largest group of `values` within `near` of one of them, by the distance `apart`."""
+    values = list(values)
+    return max(([v for v in values if apart(v, centre) <= near] for centre in values), key=len)
 
 
 class Robot:
@@ -207,7 +219,10 @@ class Robot:
             return
         self.seen_person.append(place(self.localizer.pose, seen))
         if len(self.seen_person) == LOOKS:
-            x, y = np.median(np.array(self.seen_person), axis=0)
+            group = agreeing(self.seen_person, MOVED, math.dist)
+            if len(group) < AGREE * LOOKS:
+                return  # too few agree to judge: not yet seen in place
+            x, y = np.median(np.array(group), axis=0)
             if math.dist((x, y), self.setup.person) > MOVED:
                 self.person_problem = self.person_problem or "the person is not where the setup file says"
             else:
@@ -227,7 +242,10 @@ class Robot:
             return  # not a torso lying flat: seen end on, or a bad pose
         self.seen_axis.append(math.atan2(sy - hy, sx - hx))
         if len(self.seen_axis) == LOOKS:
-            angles = np.array(self.seen_axis)
+            group = agreeing(self.seen_axis, AGREE_TURN, lambda a, b: abs(wrap(a - b)))
+            if len(group) < AGREE * LOOKS:
+                return
+            angles = np.array(group)
             typical = math.atan2(np.sin(angles).mean(), np.cos(angles).mean())
             if abs(wrap(typical - s.head)) > LIES_OFF:
                 self.person_problem = self.person_problem or "the person lies differently from the setup file"

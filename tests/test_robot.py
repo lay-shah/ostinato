@@ -125,6 +125,14 @@ class Hardware:
         self.board.kill()
 
 
+def rough(rng, camera, pixel, scatter, wild):
+    """A point as a rough pose model gives it: scattered by `scatter` px, and for a share
+    `wild` of pictures, anywhere in the picture."""
+    if rng.random() < wild:
+        return rng.uniform(0, camera.width), rng.uniform(0, camera.height)
+    return pixel[0] + rng.normal(0, scatter), pixel[1] + rng.normal(0, scatter)
+
+
 def drive(program, setup, seed, until=State.MEASURING, seconds=200, **trouble):
     """Returns the robot, the nearest it came to the person, and how often the wheels
     turned when they should not have."""
@@ -155,20 +163,15 @@ def drive(program, setup, seed, until=State.MEASURING, seconds=200, **trouble):
             late = [x for x in (cut, estop) if x is not None and t > x + 0.6]
             wrong += bool(turning and late)
             chest = hw.chest(really, setup.lens_height) if measuring and setup.lens_height else None
-            if chest and "rough" in trouble:  # a pose model's scatter, and its share of wild guesses
-                scatter, wild = trouble["rough"]
-                cam = setup.camera
-                chest = (
-                    (hw.rng.uniform(0, cam.width), hw.rng.uniform(0, cam.height))
-                    if hw.rng.random() < wild
-                    else (chest[0] + hw.rng.normal(0, scatter), chest[1] + hw.rng.normal(0, scatter))
-                )
             axis = None
             if chest and "lies" in trouble:  # the real direction to their head, in degrees
                 a = math.radians(trouble["lies"])
                 ends = [(really[0] + k * math.cos(a), really[1] + k * math.sin(a)) for k in (0.2, -0.3)]
                 axis = tuple(hw.chest(p, setup.lens_height) for p in ends)
                 axis = None if None in axis else axis
+            if chest and "rough" in trouble:  # a pose model's scatter, and its share of wild guesses
+                chest = rough(hw.rng, setup.camera, chest, *trouble["rough"])
+                axis = axis and tuple(rough(hw.rng, setup.camera, p, *trouble["rough"]) for p in axis)
             # Asking lasts 10 s, as in the app.
             asking = bool(asks) and t - asks[-1] < 10
             raised = asking and hand is not None and t - asks[-1] >= hand
@@ -532,6 +535,31 @@ def test_stops_when_the_person_lies_another_way(board_program, tmp_path):
         robot, _, _ = drive(board_program, lying, seed, until=State.DONE, seconds=120, lies=0)
         assert robot.person_problem == "the person lies differently from the setup file"
         assert robot.drive == STOP
+
+
+def test_a_rough_pose_model_lying_down(board_program, tmp_path):
+    """Scattered by 20 px, and 3 times in 10 anywhere in the picture: it measures someone lying
+    as the file says, and still stops for head and feet swapped."""
+    lying = setup_with(tmp_path, person=[0, 0, 90], camera={"fov": 70, "pitch": 30, "height": 0.8})
+    for seed in (1, 2, 3):
+        robot, _, _ = drive(
+            board_program, lying, seed, until=State.DONE, seconds=120, lies=90, rough=(20, 0.3)
+        )
+        assert robot.person_problem is None and "breaths/min" in robot.mission.outcome
+        robot, _, _ = drive(
+            board_program, lying, seed, until=State.DONE, seconds=120, lies=270, rough=(20, 0.3)
+        )
+        assert robot.person_problem == "the person lies differently from the setup file"
+
+
+def test_only_sightings_that_agree_are_judged():
+    from ostinato.robot import agreeing
+
+    seen = [(0.0, 0.0), (0.05, 0.0), (0.0, 0.05), (2.0, 2.0), (-3.0, 1.0)]
+    assert sorted(agreeing(seen, 0.25, math.dist)) == [(0.0, 0.0), (0.0, 0.05), (0.05, 0.0)]
+    # Directions agree across the half turn: 175 and -175 degrees are 10 apart.
+    turns = [math.radians(a) for a in (175, -175, 170, 90)]
+    assert len(agreeing(turns, math.radians(30), lambda a, b: abs(wrap(a - b)))) == 3
 
 
 def test_says_when_the_board_cut_the_motors_for_the_battery(setup):
